@@ -93,6 +93,7 @@ def test_request_resource_returns_connection_and_lifespan_closes_pool(fake_appli
     assert (pool.opened, pool.closed, pool.acquired, pool.released) == (1, 1, 1, 1)
 
 
+@pytest.mark.parametrize("fake_application", [PRODUCTION_SETTINGS], indirect=True)
 def test_readiness_rejects_an_unexpected_production_role_without_details(fake_application, caplog):
     app, pool = fake_application
     pool.fetchone = lambda: None
