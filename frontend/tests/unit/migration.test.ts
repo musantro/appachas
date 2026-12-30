@@ -93,6 +93,15 @@ describe("migration URL boundary", () => {
   });
 
   it("keeps the allowlisted source screen without treating its link as a session", () => {
+    for (const path of ["/grupo/entrar", "/grupo/privado", "/g"]) {
+      expect(route(`${origins.source}${path}#${token}`)).toMatchObject({
+        kind: "migrate",
+        step: { phase: "source", path: "/g", token },
+      });
+    }
+    expect(route(`${origins.source}/grupo/viaje#${token}`)).toEqual({
+      kind: "invalid",
+    });
     expect(route(`${origins.source}/g/options#${token}`)).toEqual({
       kind: "migrate",
       step: { phase: "source", path: "/g/options", groupId: undefined, token },

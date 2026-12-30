@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SharePage } from "../../src/features/groups/SharePage";
 import { forgetEntryLinks, rememberEntryLinks } from "../../src/lib/access";
 import * as download from "../../src/lib/access-download";
@@ -19,6 +19,49 @@ vi.mock("../../src/features/groups/GroupContext", () => ({
 }));
 
 describe("private access", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    forgetEntryLinks("share-test");
+  });
+
+  it.each(["native", "text", "clipboard"])(
+    "shares the official member URL using %s",
+    async (mode) => {
+      const user = userEvent.setup();
+      const memberUrl = "https://appachas.es/grupo/entrar#invitation";
+      const creatorUrl = "https://appachas.es/grupo/privado#private";
+      const share = vi.fn().mockResolvedValue(undefined);
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal("navigator", {
+        clipboard: { writeText },
+        share: mode === "clipboard" ? undefined : share,
+        canShare: () => mode === "native",
+      });
+      rememberEntryLinks("share-test", { memberUrl, creatorUrl });
+      render(
+        <MemoryRouter>
+          <SharePage />
+        </MemoryRouter>,
+      );
+      await user.click(
+        screen.getByRole("button", { name: "Compartir invitación" }),
+      );
+      const payload = share.mock.calls[0]?.[0];
+      const text = payload?.text ?? writeText.mock.calls[0]?.[0];
+      expect(text).toContain("exactamente appachas.es");
+      expect(text).toContain(
+        "contraseñas, tarjetas, códigos SMS ni transferencias",
+      );
+      expect(text).not.toContain("private");
+      if (mode === "native") {
+        expect(payload.url).toBe(memberUrl);
+        expect(text).not.toContain(memberUrl);
+      } else {
+        expect(text.endsWith(`\n${memberUrl}`)).toBe(true);
+      }
+    },
+  );
+
   it("downloads only on request and keeps the private credential out of invitation sharing", async () => {
     const user = userEvent.setup();
     const save = vi

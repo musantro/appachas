@@ -1,5 +1,5 @@
 import { ApiError, type api, type Group, type Metadata } from "../../lib/api";
-import { groupPath } from "../../lib/format";
+import { groupPath, groupScreen } from "../../lib/format";
 
 export type MigrationOrigins = { source: string; target: string };
 export type MigrationLocation = {
@@ -23,7 +23,7 @@ export type MigrationRoute =
   | { kind: "migrate"; step: MigrationStep };
 
 const uuid = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
-const tokenPattern = /^[A-Za-z0-9_-]{40,256}$/;
+export const tokenPattern = /^[A-Za-z0-9_-]{40,256}$/;
 const codePattern = /^[A-Za-z0-9_-]{43}$/;
 const fixedPaths = new Set([
   "/g",
@@ -93,7 +93,8 @@ export function migrationRoute(
     return { kind: "redirect", path: location.pathname };
   if (location.pathname !== "/g/migrate") {
     if (!source) return { kind: "bypass" };
-    if (!migrationPath(location.pathname)) return { kind: "invalid" };
+    const path = groupScreen(location.pathname);
+    if (!migrationPath(path)) return { kind: "invalid" };
     const params = parameterSet(location.search.slice(1), ["group"]);
     if (!params) return { kind: "invalid" };
     const groupId = params.get("group") ?? undefined;
@@ -115,7 +116,7 @@ export function migrationRoute(
       kind: "migrate",
       step: {
         phase: "source",
-        path: location.pathname,
+        path,
         groupId: groupId?.toLowerCase(),
         token,
       },

@@ -16,7 +16,7 @@ import { Feedback, Field } from "../../components/common";
 import { Button } from "../../components/ui/button";
 import { rememberEntryLinks } from "../../lib/access";
 import { api } from "../../lib/api";
-import { entryPath, groupPath, localDate } from "../../lib/format";
+import { entryUrl, groupPath, localDate } from "../../lib/format";
 import { groupKey } from "../groups/GroupContext";
 
 export function CreateGroup() {
@@ -35,8 +35,8 @@ export function CreateGroup() {
     mutationFn: api.createGroup,
     onSuccess: (result) => {
       rememberEntryLinks(result.group.id, {
-        memberUrl: `${window.location.origin}${entryPath(result.member_token)}`,
-        creatorUrl: `${window.location.origin}${entryPath(result.creator_token)}`,
+        memberUrl: entryUrl(result.member_token, "member"),
+        creatorUrl: entryUrl(result.creator_token, "creator"),
       });
       queryClient.setQueryData(groupKey(result.group.id), result.group);
       navigate(groupPath(result.group.id, "/share"));

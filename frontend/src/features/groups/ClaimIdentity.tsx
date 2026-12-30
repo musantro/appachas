@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { Info, Users } from "lucide-react";
+import { Info, RefreshCw } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Avatar, Feedback, Field, PageHeading } from "../../components/common";
 import { Button } from "../../components/ui/button";
@@ -9,11 +9,15 @@ import { dateRange } from "../../lib/format";
 export function ClaimIdentity({
   token,
   metadata,
+  inactive,
+  refreshing,
   onRefresh,
   onClaimed,
 }: {
   token: string;
   metadata: Metadata;
+  inactive: boolean;
+  refreshing: boolean;
   onRefresh: () => Promise<unknown>;
   onClaimed: (group: Group) => void;
 }) {
@@ -40,14 +44,18 @@ export function ClaimIdentity({
   });
   const group = metadata;
   const available = group.members.filter((member) => !member.claimed);
+  const canClaim =
+    available.some((member) => member.id === memberId) &&
+    !refreshing &&
+    !claim.isPending;
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (memberId) claim.mutate();
+    if (canClaim) claim.mutate();
   }
   return (
     <div className="narrow-page">
       <PageHeading
-        eyebrow="Te han guardado un sitio"
+        eyebrow="Invitación de Appachas"
         title={group.name}
         description={`${dateRange(group.start_date, group.end_date)} · ${group.members.length} integrantes`}
       />
@@ -55,8 +63,22 @@ export function ClaimIdentity({
         <div>
           <h2>¿Quién eres?</h2>
           <p className="muted mt-2">
-            Elige tu nombre para entrar al grupo. Tu identidad quedará guardada
-            en este navegador.
+            Elige solo tu nombre. Tu sesión se guarda en este navegador.
+          </p>
+        </div>
+        {inactive && (
+          <p className="notice" role="status">
+            Tu sesión anterior ya no es válida. Comprueba si tu nombre está
+            disponible.
+          </p>
+        )}
+        <div className="info-inline">
+          <Info size={18} aria-hidden="true" />
+          <p>
+            Comprueba que el dominio sea exactamente{" "}
+            <strong>appachas.es</strong>. Appachas nunca pide contraseñas,
+            tarjetas, códigos SMS ni transferencias. El enlace permite acceder
+            al grupo, pero no verifica quién eres.
           </p>
         </div>
         <fieldset>
@@ -69,7 +91,7 @@ export function ClaimIdentity({
                   name="identity"
                   value={member.id}
                   checked={memberId === member.id}
-                  disabled={member.claimed}
+                  disabled={member.claimed || claim.isPending}
                   onChange={() => {
                     setMemberId(member.id);
                     claim.reset();
@@ -87,7 +109,8 @@ export function ClaimIdentity({
             ))}
           </div>
         </fieldset>
-        {available.length > 0 ? (
+        <Feedback error={claim.error} />
+        {available.length > 0 && (
           <>
             <Field
               id="claim-alias"
@@ -102,30 +125,47 @@ export function ClaimIdentity({
                 autoComplete="nickname"
               />
             </Field>
-            <Feedback error={claim.error} />
-            <Button type="submit" disabled={!memberId || claim.isPending}>
+            <Button type="submit" disabled={!canClaim}>
               {claim.isPending
                 ? "Guardando tu identidad…"
                 : "Confirmar identidad"}
             </Button>
           </>
-        ) : (
-          <div className="info-card info-inline">
-            <Users size={18} aria-hidden="true" />
-            <p>
-              Todas las identidades están ocupadas. Pide al creador que libere
-              la tuya para poder entrar.
-            </p>
-          </div>
         )}
-        <div className="info-inline">
-          <Info size={18} aria-hidden="true" />
-          <p>
-            El enlace permite acceder al grupo, pero no verifica quién eres.
-            Elige solo tu identidad. Si borras los datos del navegador, el
-            creador tendrá que liberarla.
-          </p>
-        </div>
+        {group.members.some(
+          (member) => member.claimed && !member.is_creator,
+        ) && (
+          <details className="recovery" open={available.length === 0}>
+            <summary>
+              {available.length === 0
+                ? "Todas las identidades están ocupadas"
+                : "¿Tu nombre está ocupado?"}
+            </summary>
+            <p>
+              Prueba en el navegador donde entraste. Cambiar de dispositivo o
+              borrar las cookies no libera tu nombre.
+            </p>
+            <p>
+              Si has perdido el acceso, pide al creador que elija{" "}
+              <strong>Liberar identidad</strong> en Opciones. Después actualiza
+              la lista y vuelve a elegir tu nombre.
+            </p>
+            <Button
+              type="button"
+              variant={available.length ? "outline" : "default"}
+              disabled={refreshing || claim.isPending}
+              onClick={() => {
+                claim.reset();
+                setMemberId("");
+                setAlias("");
+                void onRefresh();
+              }}
+            >
+              <RefreshCw size={17} aria-hidden="true" />
+              {refreshing ? "Actualizando…" : "Actualizar integrantes"}
+            </Button>
+          </details>
+        )}
       </form>
     </div>
   );

@@ -24,7 +24,7 @@ async function captureNativeActions(page: Page) {
     Object.defineProperty(navigator, "share", {
       configurable: true,
       value: async (data: ShareData) => {
-        state.shares.push(data.text ?? "");
+        state.shares.push([data.text, data.url].filter(Boolean).join("\n"));
       },
     });
     Object.defineProperty(navigator, "clipboard", {
@@ -461,6 +461,13 @@ test("mobile creator shares the member link and a second device claims a persist
     })
     .click();
   const shared = await page.evaluate(() => window.acceptanceNative.shares[0]);
+  expect(
+    shared.endsWith(`${groups.origin}/grupo/entrar#${result.member_token}`),
+  ).toBe(true);
+  expect(shared.includes("exactamente appachas.es")).toBe(true);
+  expect(
+    shared.includes("contraseñas, tarjetas, códigos SMS ni transferencias"),
+  ).toBe(true);
   expect(shared.includes(result.member_token)).toBe(true);
   expect(shared.includes(result.creator_token)).toBe(false);
   expect(shared.includes("Escapada a Gijón")).toBe(true);
@@ -487,7 +494,11 @@ test("mobile creator shares the member link and a second device claims a persist
   });
   try {
     const memberPage = await context.newPage();
-    await memberPage.goto(`/g#${result.member_token}`);
+    await memberPage.goto(result.member_url);
+    await expect(
+      memberPage.getByText(/Comprueba que el dominio/),
+    ).toBeVisible();
+    expect(new URL(memberPage.url()).hash.length).toBe(0);
     await expect(
       memberPage.getByText("Escapada a Gijón", { exact: true }),
     ).toBeVisible();

@@ -17,6 +17,7 @@ from appachas.contexts.groups.shared.domain.errors import (
     Forbidden,
     Unavailable,
 )
+from appachas.contexts.groups.shared.infrastructure.http.dependencies import cookie_name
 
 logger = logging.getLogger("appachas")
 
@@ -48,7 +49,7 @@ def problem(status: int, code: str, detail: str, fields: dict | None = None):
 
 def install_errors(app: FastAPI):
     @app.exception_handler(BusinessError)
-    async def business_error(_request: Request, error: BusinessError):
+    async def business_error(request: Request, error: BusinessError):
         status = (
             409
             if isinstance(error, Conflict)
@@ -58,6 +59,13 @@ def install_errors(app: FastAPI):
             if isinstance(error, Unavailable)
             else 422
         )
+        if error.code == "identity_required":
+            group_id = request.headers.get("x-appachas-group", "")
+            present = cookie_name(group_id) in request.cookies
+            # Only describe the requesting browser. Never identify the former member.
+            return problem(
+                status, error.code, error.detail, {"session": "inactive" if present else "missing"}
+            )
         return problem(status, error.code, error.detail, error.fields)
 
     @app.exception_handler(RequestValidationError)
@@ -88,23 +96,20 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         self.lock = threading.Lock()
 
     async def dispatch(self, request: Request, call_next):
+        if (
+            request.url.path.startswith("/api/group")
+            and request.headers.get("sec-fetch-site") == "cross-site"
+        ):
+            return problem(403, "origin_forbidden", "El origen de la petición no está permitido.")
         origin = request.headers.get("origin")
         if not origin and request.headers.get("referer"):
-            referer = urlsplit(request.headers["referer"])
-            origin = f"{referer.scheme}://{referer.netloc}"
+            try:
+                referer = urlsplit(request.headers["referer"])
+                origin = f"{referer.scheme}://{referer.netloc}"
+            except ValueError:
+                origin = None
         if request.method not in ("GET", "HEAD", "OPTIONS"):
-            allowed = set(self.settings.allowed_origins)
-            allowed.add(str(request.base_url).rstrip("/"))
-            host = request.headers.get("x-forwarded-host")
-            if host:
-                allowed.add(f"https://{host}")
-            if request.url.hostname in ("127.0.0.1", "localhost", "testserver"):
-                allowed.update(
-                    f"http://{host}:{port}"
-                    for host in ("127.0.0.1", "localhost")
-                    for port in (5173, 4173, 8000)
-                )
-            if not origin or origin.rstrip("/") not in allowed:
+            if not trusted_origin(request, origin, self.settings):
                 return problem(
                     403, "origin_forbidden", "El origen de la petición no está permitido."
                 )
@@ -146,3 +151,31 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         return response
+
+
+def trusted_origin(request: Request, origin: str | None, settings) -> bool:
+    canonical = "https://appachas.es"
+    base = str(request.base_url).rstrip("/")
+    if settings.app_env in ("test", "development") and request.url.hostname in (
+        "localhost",
+        "127.0.0.1",
+        "testserver",
+    ):
+        allowed = {
+            f"http://{host}:{port}"
+            for host in ("127.0.0.1", "localhost")
+            for port in (5173, 4173, 8000)
+        }
+        if settings.app_env == "test":
+            allowed.add("http://testserver")
+        if base not in allowed or origin not in allowed:
+            return False
+        request.state.entry_origin = base
+        return True
+
+    # Neither a Host header nor a forwarding header can expand this allowlist.
+    # Legacy clients retain the migration bridge but cannot create invitations.
+    if base != origin or base not in (canonical, "https://appachas.vercel.app"):
+        return False
+    request.state.entry_origin = canonical
+    return request.url.path.rstrip("/") != "/api/groups" or base == canonical

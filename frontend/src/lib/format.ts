@@ -61,8 +61,33 @@ export function groupPath(groupId: string, page = ""): string {
   return `/g${page}?group=${encodeURIComponent(groupId)}`;
 }
 
-export function entryPath(token: string, page = ""): string {
-  return `/g${page}#${encodeURIComponent(token)}`;
+export const canonicalOrigin = "https://appachas.es";
+export const localBuild =
+  import.meta.env.DEV || import.meta.env.MODE === "migration-test";
+
+export function localOrigin(origin: string): boolean {
+  return (
+    localBuild &&
+    /^http:\/\/(localhost|127\.0\.0\.1):(5173|4173|8000)$/.test(origin)
+  );
+}
+
+export const entryPaths = {
+  member: "/grupo/entrar",
+  creator: "/grupo/privado",
+};
+
+export function entryUrl(
+  token: string,
+  role: keyof typeof entryPaths,
+  origin = window.location.origin,
+): string {
+  const base = localOrigin(origin) ? origin : canonicalOrigin;
+  return `${base}${entryPaths[role]}#${encodeURIComponent(token)}`;
+}
+
+export function groupScreen(path: string): string {
+  return Object.values(entryPaths).includes(path) ? "/g" : path;
 }
 
 export async function copyText(text: string): Promise<void> {
@@ -75,17 +100,24 @@ export async function copyText(text: string): Promise<void> {
 
 export async function shareText(
   text: string,
+  url?: string,
 ): Promise<"shared" | "copied" | "cancelled"> {
+  const fullText = url ? `${text}\n${url}` : text;
   if (navigator.share) {
     try {
-      await navigator.share({ text });
+      const invitation = { title: "Invitación de Appachas", text, url };
+      await navigator.share(
+        url && (!navigator.canShare || navigator.canShare(invitation))
+          ? invitation
+          : { text: fullText },
+      );
       return "shared";
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError")
         return "cancelled";
-      throw error;
+      if (!url || !(error instanceof TypeError)) throw error;
     }
   }
-  await copyText(text);
+  await copyText(fullText);
   return "copied";
 }

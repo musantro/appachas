@@ -59,6 +59,37 @@ function renderMigration(url: string) {
 }
 
 describe("domain migration gate", () => {
+  it("blocks alternate hosts before any creation or credential exchange", () => {
+    const metadata = vi.spyOn(api, "metadata");
+    const browser = renderMigration(
+      `https://preview.example/grupo/entrar#${token}`,
+    );
+    expect(browser.replaceHistory).toHaveBeenCalledWith("/");
+    expect(browser.leave).not.toHaveBeenCalled();
+    expect(metadata).not.toHaveBeenCalled();
+    expect(screen.getByRole("link")).toHaveAttribute(
+      "href",
+      "https://appachas.es",
+    );
+    expect(screen.queryByText(/Destino/)).not.toBeInTheDocument();
+  });
+
+  it("forwards valid www links only to the canonical origin", () => {
+    const browser = renderMigration(
+      `https://www.appachas.es/grupo/entrar#${token}`,
+    );
+    expect(browser.leave).toHaveBeenCalledExactlyOnceWith(
+      `https://appachas.es/grupo/entrar#${token}`,
+    );
+  });
+
+  it("refuses arbitrary next parameters even on www", () => {
+    const browser = renderMigration(
+      `https://www.appachas.es/g?next=https://example.com#${token}`,
+    );
+    expect(browser.leave).not.toHaveBeenCalled();
+  });
+
   it("redeems and confirms only once in StrictMode, then navigates without secret history state", async () => {
     vi.spyOn(api, "group").mockRejectedValue(
       new ApiError(403, "identity_required", "Missing"),

@@ -75,19 +75,30 @@ async function establish(
   role: "member" | "creator",
   memberIndex = 1,
 ) {
-  return json(
-    await client.post(
-      `${origin}/api/group/${role === "creator" ? "session" : "claims"}`,
-      {
-        headers: {
-          ...headers(origin, created.group.id),
-          Authorization: `Bearer ${role === "creator" ? creatorToken(created) : created.memberToken}`,
-        },
-        ...(role === "member"
-          ? { data: { member_id: created.group.members[memberIndex].id } }
-          : {}),
+  const response = await client.post(
+    `${origin}/api/group/${role === "creator" ? "session" : "claims"}`,
+    {
+      headers: {
+        ...headers(origin, created.group.id),
+        Authorization: `Bearer ${role === "creator" ? creatorToken(created) : created.memberToken}`,
       },
-    ),
+      ...(role === "member"
+        ? { data: { member_id: created.group.members[memberIndex].id } }
+        : {}),
+    },
+  );
+  const header = response.headers()["set-cookie"] ?? "";
+  expect(privateCookie(header)).toBe(true);
+  expect(/;\s*Path=\/api(?:;|$)/i.test(header)).toBe(true);
+  expect(/;\s*Max-Age=31622400(?:;|$)/i.test(header)).toBe(true);
+  return json(response);
+}
+
+function privateCookie(header: string) {
+  return (
+    /;\s*HttpOnly(?:;|$)/i.test(header) &&
+    /;\s*SameSite=Strict(?:;|$)/i.test(header) &&
+    !/;\s*Domain=/i.test(header)
   );
 }
 
@@ -102,6 +113,19 @@ async function observe(page: Page, created: CreatedGroup) {
     bearer: boolean;
   }[] = [];
   const navigations: string[] = [];
+  const cookieChecks: Promise<boolean>[] = [];
+  page.on("response", (response) => {
+    if (![source, target].includes(new URL(response.url()).origin)) return;
+    cookieChecks.push(
+      response
+        .headerValues("set-cookie")
+        .then((headers) =>
+          headers
+            .filter((header) => header.startsWith("appachas_"))
+            .every(privateCookie),
+        ),
+    );
+  });
   page.on("request", (request) => {
     const url = new URL(request.url());
     if (![source, target].includes(url.origin)) return;
@@ -121,7 +145,7 @@ async function observe(page: Page, created: CreatedGroup) {
     const origin = new URL(frame.url()).origin;
     if (navigations.at(-1) !== origin) navigations.push(origin);
   });
-  return { secrets, requests, navigations };
+  return { secrets, requests, navigations, cookieChecks };
 }
 
 async function atGroup(page: Page, groupId: string, path = "/g") {
@@ -148,10 +172,23 @@ async function privacy(
 ) {
   const cookies = await context.cookies();
   for (const cookie of cookies) recorded.secrets.add(cookie.value);
+  expect((await Promise.all(recorded.cookieChecks)).every(Boolean)).toBe(true);
+  // Playwright's Windows WebKit port returns None even for a Strict response.
+  // Check real Set-Cookie headers above on every platform and keep the jar
+  // assertion everywhere that implements it, including Linux WebKit in CI.
+  const windowsWebKit =
+    process.platform === "win32" &&
+    context.browser()?.browserType().name() === "webkit";
   expect(
     cookies
       .filter((cookie) => cookie.name.startsWith("appachas_"))
-      .every((cookie) => cookie.httpOnly && cookie.sameSite === "Strict"),
+      .every(
+        (cookie) =>
+          cookie.httpOnly &&
+          cookie.path.startsWith("/api") &&
+          (cookie.sameSite === "Strict" ||
+            (windowsWebKit && cookie.sameSite === "None")),
+      ),
   ).toBe(true);
   const secrets = [...recorded.secrets];
   expect(

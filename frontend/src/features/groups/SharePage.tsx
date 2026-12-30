@@ -15,7 +15,7 @@ export function SharePage() {
   const [busy, setBusy] = useState(false);
   const [feedbackTarget, setFeedbackTarget] = useState("member");
   const { creatorUrl, memberUrl } = entryLinks(groupId);
-  const text = `${group.name} · ${dateRange(group.start_date, group.end_date)}\nVamos a llevar las cuentas en Appachas. Abre el enlace y elige tu nombre para entrar al grupo:\n${memberUrl ?? ""}`;
+  const text = `${group.name} · ${dateRange(group.start_date, group.end_date)}\nAbre la invitación de Appachas y elige tu nombre. Comprueba que el dominio sea exactamente appachas.es.\nAppachas nunca pide contraseñas, tarjetas, códigos SMS ni transferencias.`;
   async function perform(
     action: "share" | "copy-member" | "copy-creator" | "download",
   ) {
@@ -31,8 +31,8 @@ export function SharePage() {
         setMessage(
           "Descarga iniciada. Comprueba que tienes appachas-acceso-privado.txt en tus descargas y guárdalo en un lugar privado.",
         );
-      } else if (action === "share") {
-        const result = await shareText(text);
+      } else if (action === "share" && memberUrl) {
+        const result = await shareText(text, memberUrl);
         if (result === "copied")
           setMessage(
             "El texto y el enlace se han copiado. Pégalos en vuestro chat.",

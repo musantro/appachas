@@ -761,6 +761,20 @@
     display: grid;
     gap: 8px;
   }
+  .recovery {
+    font-size: 14px;
+    color: var(--color-muted);
+  }
+  .recovery summary {
+    min-height: 48px;
+    padding-block: 12px;
+    cursor: pointer;
+    color: var(--color-primary);
+    font-weight: 700;
+  }
+  .recovery p {
+    margin-bottom: 12px;
+  }
   .member-option {
     display: flex;
     align-items: center;
