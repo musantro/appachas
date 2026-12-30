@@ -32,8 +32,9 @@ it("focuses and describes an oversized name without discarding the draft or send
   expect(name).toHaveValue("Escapada a Lisboa 2026");
   expect(name).toHaveAttribute("aria-invalid", "true");
   expect(name).toHaveAccessibleDescription(
-    "Máximo 20 caracteres. Escribe un nombre de entre 1 y 20 caracteres.",
+    "Escribe un nombre de entre 1 y 20 caracteres.",
   );
+  expect(screen.queryByText("Máximo 20 caracteres.")).not.toBeInTheDocument();
 });
 
 it("accepts twenty Unicode code points, matching the backend rather than UTF-16 units", async () => {

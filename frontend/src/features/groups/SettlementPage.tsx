@@ -23,7 +23,7 @@ import {
 } from "../../lib/format";
 import { groupKey, useGroup } from "./GroupContext";
 import { Balances, GroupTabs } from "./GroupPage";
-import { SummaryDownload } from "./SummaryDownload";
+import { expiresSoon, SummaryDownload } from "./SummaryDownload";
 
 export function SettlementPage() {
   const { group, groupId } = useGroup();
@@ -70,6 +70,14 @@ export function SettlementPage() {
   const snapshot = closedGroup ?? group;
   const isEmpty = snapshot.movements.length === 0;
   const hasPayments = snapshot.payments.length > 0;
+  const urgent = !closedGroup && expiresSoon(snapshot);
+  const summary = (
+    <SummaryDownload
+      group={snapshot}
+      urgent={urgent}
+      primary={!hasPayments && !isEmpty}
+    />
+  );
   const names = Object.fromEntries(
     snapshot.members.map((member) => [member.id, member.alias]),
   );
@@ -100,20 +108,17 @@ export function SettlementPage() {
     <>
       <PageHeading
         eyebrow={snapshot.name}
-        title={closedGroup ? "Grupo cerrado" : "Dejamos las cuentas claras"}
+        title={closedGroup ? "Grupo cerrado" : "Liquidación"}
         description={
           closedGroup
             ? "Los datos del grupo se han eliminado. Guarda este resumen antes de salir: solo estará visible en esta pantalla."
-            : isEmpty
-              ? "Añade el primer gasto para empezar a repartir las cuentas."
-              : hasPayments
-                ? "Estos son los pagos pendientes para que todo quede saldado."
-                : "Las cuentas del grupo están al día."
+            : undefined
         }
       />
       {!closedGroup && <GroupTabs />}
       <div className="group-layout">
         <div className="stack">
+          {urgent && summary}
           {closedGroup && (
             <div className="closed-banner">
               <Check size={24} aria-hidden="true" />
@@ -133,6 +138,7 @@ export function SettlementPage() {
               </h2>
               <Wallet size={20} aria-hidden="true" className="text-primary" />
             </div>
+            <Feedback success={message} error={actionError} />
             {isEmpty ? (
               <div className="empty-state">
                 <div className="empty-icon">
@@ -153,6 +159,12 @@ export function SettlementPage() {
               </div>
             ) : hasPayments ? (
               <>
+                {!closedGroup && (
+                  <p className="muted">
+                    Registra solo los pagos que ya habéis hecho. Appachas no
+                    transfiere dinero.
+                  </p>
+                )}
                 <ul className="stack-small" aria-label="Pagos de liquidación">
                   {snapshot.payments.map((payment) => (
                     <li
@@ -168,8 +180,9 @@ export function SettlementPage() {
                       {!closedGroup && (
                         <Button
                           className="payment-action"
+                          variant="outline"
                           onClick={() => record.mutate(payment)}
-                          disabled={record.isPending}
+                          disabled={record.isPending || busy}
                           aria-label={`Registrar pago de ${names[payment.from_member_id]} a ${names[payment.to_member_id]}`}
                         >
                           {record.isPending && record.variables === payment
@@ -181,14 +194,17 @@ export function SettlementPage() {
                   ))}
                 </ul>
                 <div className="link-actions">
-                  <Button onClick={() => void share(true)} disabled={busy}>
+                  <Button
+                    variant="outline"
+                    onClick={() => void share(true)}
+                    disabled={busy || record.isPending}
+                  >
                     <Copy size={17} aria-hidden="true" />
                     Copiar texto
                   </Button>
                   <Button
-                    variant="outline"
                     onClick={() => void share(false)}
-                    disabled={busy}
+                    disabled={busy || record.isPending}
                   >
                     <Share2 size={17} aria-hidden="true" />
                     Compartir
@@ -210,9 +226,8 @@ export function SettlementPage() {
                 <p>No quedan pagos pendientes entre los integrantes.</p>
               </div>
             )}
-            <Feedback success={message} error={actionError} />
           </section>
-          <SummaryDownload group={snapshot} />
+          {!urgent && summary}
           {snapshot.role === "creator" && !closedGroup && (
             <section className="card danger-zone mt-0">
               <h2 className="text-base">

@@ -30,6 +30,7 @@ async function setup(edit = false) {
     name: "Lisboa",
     start_date: "2026-09-16",
     end_date: "2026-09-17",
+    expires_on: "2026-09-27",
     today: "2026-09-16",
     timezone: "Europe/Madrid",
     version: 1,

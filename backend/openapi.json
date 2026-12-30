@@ -350,6 +350,11 @@
             "title": "End Date",
             "type": "string"
           },
+          "expires_on": {
+            "format": "date",
+            "title": "Expires On",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -428,6 +433,7 @@
           "version",
           "creator_member_id",
           "members",
+          "expires_on",
           "role",
           "my_member_id",
           "movements",

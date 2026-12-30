@@ -17,6 +17,7 @@ const group = {
   name: "Viaje",
   start_date: "2026-09-10",
   end_date: "2026-09-15",
+  expires_on: "2026-09-25",
   timezone: "Europe/Madrid",
   today: "2026-09-16",
   version: 1,

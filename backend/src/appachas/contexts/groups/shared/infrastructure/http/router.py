@@ -60,6 +60,7 @@ def group_response(group, member_id: str, creator: bool, clock) -> GroupResponse
     settlement = SettlementResponse.model_validate(calculate(group))
     return GroupResponse(
         **metadata.model_dump(),
+        expires_on=group.expires_on(),
         role="creator" if creator else "member",
         my_member_id=member_id,
         movements=[MovementResponse.from_movement(m) for m in group.movements],

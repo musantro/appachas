@@ -35,7 +35,7 @@ export function PageHeading({
   back,
   children,
 }: {
-  eyebrow?: string;
+  eyebrow?: ReactNode;
   title: string;
   description?: string;
   back?: string;
@@ -125,15 +125,15 @@ export function Field({
             "aria-describedby":
               [
                 children.props["aria-describedby"],
-                hint && `${id}-hint`,
                 error && `${id}-error`,
+                hint && !error && `${id}-hint`,
               ]
                 .filter(Boolean)
                 .join(" ") || undefined,
             "aria-invalid": error ? true : children.props["aria-invalid"],
           })
         : children}
-      {hint && (
+      {hint && !error && (
         <p className="field-hint" id={`${id}-hint`}>
           {hint}
         </p>

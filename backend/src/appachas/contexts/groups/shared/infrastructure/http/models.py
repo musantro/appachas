@@ -164,6 +164,7 @@ class SettlementResponse(ResponseModel):
 
 
 class GroupResponse(MetadataResponse):
+    expires_on: date
     role: Literal["creator", "member"]
     my_member_id: str
     movements: list[MovementResponse]

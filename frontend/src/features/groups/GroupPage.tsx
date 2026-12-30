@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import {
   CalendarDays,
   ChevronRight,
@@ -17,6 +17,7 @@ import { Button } from "../../components/ui/button";
 import type { Group, Movement } from "../../lib/api";
 import { calendarDate, dateRange, groupPath, money } from "../../lib/format";
 import { groupKey, useGroup } from "./GroupContext";
+import { expiresSoon } from "./SummaryDownload";
 
 export function GroupTabs() {
   const { groupId } = useGroup();
@@ -63,7 +64,9 @@ export function Balances({
           <div className="balance-info">
             <strong>{balance.alias}</strong>
             {showSettlementStatus && (
-              <span className="badge balance-status">
+              <span
+                className={`badge balance-status ${balance.amount_cents === 0 ? "badge-success" : "badge-neutral"}`}
+              >
                 {balance.amount_cents === 0 ? "Liquidado" : "Pendiente"}
               </span>
             )}
@@ -87,6 +90,8 @@ export function Balances({
 export function GroupPage() {
   const { group, groupId } = useGroup();
   const queryClient = useQueryClient();
+  const refreshing = useIsFetching({ queryKey: groupKey(groupId) }) > 0;
+  const urgent = expiresSoon(group);
   const me = group.members.find((member) => member.id === group.my_member_id);
   const myBalance = group.balances.find(
     (balance) => balance.member_id === group.my_member_id,
@@ -111,7 +116,14 @@ export function GroupPage() {
   return (
     <>
       <PageHeading
-        eyebrow={`Hola, ${me?.alias ?? "bienvenido"}`}
+        eyebrow={
+          <span className="group-who">
+            <span>Hola, {me?.alias ?? "bienvenido"}</span>
+            {group.role === "creator" && (
+              <span className="badge">Eres el creador</span>
+            )}
+          </span>
+        }
         title={group.name}
       >
         <div className="group-header-actions">
@@ -126,7 +138,7 @@ export function GroupPage() {
           </Button>
         </div>
       </PageHeading>
-      <div className="group-meta -mt-5 mb-6">
+      <div className="group-meta">
         <span>
           <CalendarDays size={16} aria-hidden="true" />
           {dateRange(group.start_date, group.end_date)}
@@ -135,21 +147,33 @@ export function GroupPage() {
           <Users size={16} aria-hidden="true" />
           {group.members.length} integrantes
         </span>
-        {group.role === "creator" && (
-          <span className="badge">Eres el creador</span>
-        )}
       </div>
       <GroupTabs />
       <div className="group-layout">
         <div className="stack">
+          {urgent && (
+            <section className="notice" role="status">
+              <strong>
+                Eliminación prevista el {calendarDate(group.expires_on)}.
+              </strong>
+              <Link
+                className="expiry-link"
+                to={groupPath(groupId, "/settlement")}
+              >
+                Ver liquidación y guardar el CSV
+              </Link>
+            </section>
+          )}
           <section className="summary-card" aria-label="Resumen del grupo">
-            <div>
-              <p className="muted">
-                {group.total_cents < 0 ? "Reembolsos netos" : "Gasto total"}
-              </p>
-              <p className="amount-total" data-testid="group-total">
-                {money(Math.abs(group.total_cents))}
-              </p>
+            <div className="summary-values">
+              <div>
+                <p className="muted">
+                  {group.total_cents < 0 ? "Reembolsos netos" : "Gasto total"}
+                </p>
+                <p className="amount-total" data-testid="group-total">
+                  {money(Math.abs(group.total_cents))}
+                </p>
+              </div>
               {myBalance && (
                 <Link
                   className="personal-balance"
@@ -184,6 +208,8 @@ export function GroupPage() {
               <Button
                 variant="ghost"
                 aria-label="Actualizar movimientos"
+                aria-busy={refreshing}
+                disabled={refreshing}
                 className="icon-button"
                 onClick={() =>
                   void queryClient.invalidateQueries({
@@ -191,7 +217,11 @@ export function GroupPage() {
                   })
                 }
               >
-                <RefreshCw size={16} />
+                <RefreshCw
+                  size={16}
+                  className={refreshing ? "spinner" : undefined}
+                  aria-hidden="true"
+                />
               </Button>
             </div>
             {group.movements.length === 0 ? (
@@ -269,13 +299,16 @@ export function GroupPage() {
               </Link>
             </Button>
           </section>
-          <div className="info-card info-inline">
-            <CalendarDays size={18} aria-hidden="true" />
-            <p>
-              El grupo se eliminará tras 10 días sin nuevos movimientos después
-              del viaje, y como máximo a los 30 días de su fin.
-            </p>
-          </div>
+          {!urgent && group.expires_on && (
+            <div className="info-inline">
+              <CalendarDays size={18} aria-hidden="true" />
+              <p>
+                Eliminación prevista el {calendarDate(group.expires_on)} si no
+                hay más movimientos. Como máximo, 30 días después del fin del
+                plan.
+              </p>
+            </div>
+          )}
         </aside>
       </div>
       <div className="mobile-add">

@@ -436,6 +436,11 @@ export interface components {
              * Format: date
              */
             end_date: string;
+            /**
+             * Expires On
+             * Format: date
+             */
+            expires_on: string;
             /** Id */
             id: string;
             /** Members */

@@ -17,19 +17,22 @@ import { GroupTabs } from "./GroupPage";
 
 export function OptionsPage() {
   const { group } = useGroup();
+  const [savedVersion, setSavedVersion] = useState<number>();
   const me = group.members.find((member) => member.id === group.my_member_id);
   return (
     <>
-      <PageHeading
-        eyebrow={group.name}
-        title="Opciones del grupo"
-        description="Tu identidad y los detalles del plan, en un mismo sitio."
-      />
+      <PageHeading eyebrow={group.name} title="Opciones del grupo" />
       <GroupTabs />
       <div className="group-layout">
         <div className="stack">
           {me && <IdentityOptions key={me.id} member={me} />}
-          {group.role === "creator" && <GroupSettings key={group.version} />}
+          {group.role === "creator" && (
+            <GroupSettings
+              key={group.version}
+              saved={savedVersion === group.version}
+              onSaved={setSavedVersion}
+            />
+          )}
         </div>
         <aside className="stack">
           {group.role === "creator" ? (
@@ -121,7 +124,11 @@ function IdentityOptions({ member }: { member: Member }) {
           />
         </Field>
         <Feedback error={validation || rename.error} success={message} />
-        <Button variant="outline" type="submit" disabled={rename.isPending}>
+        <Button
+          variant={group.role === "creator" ? "outline" : "default"}
+          type="submit"
+          disabled={rename.isPending}
+        >
           {rename.isPending ? "Guardando…" : "Guardar alias"}
         </Button>
       </form>
@@ -174,7 +181,13 @@ function IdentityOptions({ member }: { member: Member }) {
   );
 }
 
-function GroupSettings() {
+function GroupSettings({
+  saved,
+  onSaved,
+}: {
+  saved: boolean;
+  onSaved: (version?: number) => void;
+}) {
   const { group, groupId } = useGroup();
   const queryClient = useQueryClient();
   const [name, setName] = useState(group.name);
@@ -190,7 +203,10 @@ function GroupSettings() {
         end_date: end,
         version: group.version,
       }),
-    onSuccess: (result) => queryClient.setQueryData(groupKey(groupId), result),
+    onSuccess: (result) => {
+      queryClient.setQueryData(groupKey(groupId), result);
+      onSaved(result.version);
+    },
   });
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -209,7 +225,7 @@ function GroupSettings() {
         <Settings size={21} aria-hidden="true" />
         <h2 className="text-base">Detalles del grupo</h2>
       </div>
-      <form className="stack" onSubmit={submit}>
+      <form className="stack" onSubmit={submit} onChange={() => onSaved()}>
         <Field id="settings-name" label="Nombre del grupo">
           <input
             id="settings-name"
@@ -245,7 +261,10 @@ function GroupSettings() {
             ? "La fecha final ya ha llegado; el rango del grupo no se puede modificar."
             : "El nuevo rango debe incluir los movimientos existentes. Las fechas se interpretan en la zona horaria del creador."}
         </p>
-        <Feedback error={validation || save.error} />
+        <Feedback
+          error={validation || save.error}
+          success={saved ? "Datos del grupo guardados." : undefined}
+        />
         <Button type="submit" disabled={save.isPending}>
           {save.isPending ? "Guardando…" : "Guardar grupo"}
         </Button>
@@ -307,7 +326,10 @@ function MemberManagement() {
             disabled={group.members.length >= 50}
           />
         </Field>
-        <Feedback error={validation || add.error} />
+        <Feedback
+          error={validation || add.error}
+          success={add.isSuccess && !alias ? "Integrante añadido." : undefined}
+        />
         <Button
           variant="outline"
           type="submit"
@@ -415,8 +437,7 @@ function MemberEditor({ member }: { member: Member }) {
             </Button>
           )}
           <Button
-            variant="ghost"
-            className="text-error"
+            variant="destructive"
             aria-label={`Eliminar ${member.alias}`}
             onClick={() => {
               action.reset();

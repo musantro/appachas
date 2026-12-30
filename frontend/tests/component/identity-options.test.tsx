@@ -18,6 +18,7 @@ function memberGroup(alias = "Bruno", version = 1): Group {
     name: "Weekend",
     start_date: "2026-09-10",
     end_date: "2026-09-17",
+    expires_on: "2026-09-27",
     timezone: "Europe/Madrid",
     today: "2026-09-10",
     version,

@@ -1217,6 +1217,74 @@ test("keyboard navigation and 200 percent text enlargement preserve the mobile c
   });
 });
 
+for (const engine of ["chromium", "webkit"] as const) {
+  test(`${engine}: light surfaces, touch targets and primary actions survive system theme changes without web storage`, async ({
+    groups,
+    playwright,
+  }) => {
+    test.skip(
+      !["127.0.0.1", "localhost"].includes(new URL(groups.origin).hostname),
+      "Local testing only",
+    );
+    const created = await groups.create();
+    await created.creator.write(
+      "POST",
+      "/movements",
+      expenseInput(created.group),
+    );
+    const browser = await playwright[engine].launch();
+    try {
+      const context = await browser.newContext({
+        baseURL: groups.origin,
+        colorScheme: "dark",
+        locale: "es-ES",
+      });
+      await context.addInitScript(() => {
+        for (const prop of ["localStorage", "sessionStorage"])
+          Object.defineProperty(window, prop, {
+            get() {
+              throw new DOMException("Blocked", "SecurityError");
+            },
+          });
+      });
+      const page = await context.newPage();
+      const screens = [
+        "/",
+        created.creatorUrl,
+        creatorPath(created, "/movements/new"),
+        creatorPath(created, "/settlement"),
+        creatorPath(created, "/options"),
+        creatorPath(created, "/share"),
+      ];
+      for (const screen of screens) {
+        await page.goto(screen);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        for (const [width, scheme] of [
+          [320, "dark"],
+          [390, "light"],
+          [768, "light"],
+          [1280, "dark"],
+        ] as const) {
+          await page.setViewportSize({ width, height: 844 });
+          await page.emulateMedia({ colorScheme: scheme });
+          await expect(page.locator("html")).toHaveCSS(
+            "background-color",
+            "rgb(247, 249, 252)",
+          );
+          await expect(
+            page.locator("main .button-primary:visible"),
+          ).toHaveCount(1);
+          await noHorizontalOverflow(page);
+          await touchTargets(page);
+        }
+      }
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
 test("invalid links render the generic unavailable screen", async ({
   page,
 }) => {
