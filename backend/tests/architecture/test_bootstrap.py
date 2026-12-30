@@ -9,12 +9,35 @@ from fastapi.testclient import TestClient
 
 from appachas.contexts.groups.group_creation.application.handler import CreatedGroup
 from appachas.contexts.groups.shared.infrastructure.http.dependencies import connection
-from appachas.infrastructure.bootstrap.adapters import Settings
+from appachas.infrastructure.bootstrap.adapters import Settings, checked_database_url
 from appachas.infrastructure.bootstrap.container import Container
 from appachas.main import create_app
 from tests.mothers import FrozenClock, GroupMother
 
 PRODUCTION_SETTINGS = Settings("unused", "cron", True, ("https://appachas.vercel.app",), 2)
+
+
+def test_invalid_database_configuration_does_not_echo_credentials():
+    with pytest.raises(ValueError) as error:
+        checked_database_url("postgresql://db.example/postgres?private=confidential")
+    assert "private" not in str(error.value)
+    assert "confidential" not in str(error.value)
+
+
+@pytest.mark.parametrize("mode", ["", "?sslmode=disable", "?sslmode=prefer", "?sslmode=allow"])
+def test_remote_runtime_and_migrations_require_tls(mode):
+    with pytest.raises(ValueError, match="require TLS"):
+        checked_database_url("postgresql://db.example/postgres" + mode)
+    with pytest.raises(ValueError, match="require TLS"):
+        checked_database_url("postgresql://localhost/postgres?hostaddr=192.0.2.1")
+
+
+@pytest.mark.parametrize("host", ["localhost", "127.0.0.1", "postgres"])
+def test_local_database_remains_usable_and_remote_accepts_strict_tls(host):
+    assert checked_database_url(f"postgresql://{host}/appachas")
+    for mode in ("require", "verify-ca", "verify-full"):
+        url = f"postgresql://db.example/postgres?sslmode={mode}"
+        assert checked_database_url(url) == url
 
 
 class FakePool:

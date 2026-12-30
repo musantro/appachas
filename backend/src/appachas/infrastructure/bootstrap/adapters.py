@@ -7,6 +7,23 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+from psycopg import ProgrammingError
+from psycopg.conninfo import conninfo_to_dict
+
+
+def checked_database_url(url: str) -> str:
+    try:
+        params = conninfo_to_dict(url)
+    except ProgrammingError:
+        raise ValueError("Invalid PostgreSQL connection configuration") from None
+    if (
+        params.get("host") not in ("localhost", "127.0.0.1", "::1", "postgres")
+        or params.get("hostaddr")
+        or params.get("service")
+    ) and params.get("sslmode") not in ("require", "verify-ca", "verify-full"):
+        raise ValueError("Remote PostgreSQL connections require TLS")
+    return url
+
 
 def token_hash(raw: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
@@ -66,8 +83,10 @@ class Settings:
     @classmethod
     def from_env(cls):
         return cls(
-            os.environ.get(
-                "DATABASE_URL", "postgresql://appachas:appachas@127.0.0.1:54322/appachas"
+            checked_database_url(
+                os.environ.get(
+                    "DATABASE_URL", "postgresql://appachas:appachas@127.0.0.1:54322/appachas"
+                )
             ),
             os.environ.get("CRON_SECRET", ""),
             os.environ.get("COOKIE_SECURE", "").lower() in ("true", "1")

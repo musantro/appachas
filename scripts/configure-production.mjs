@@ -4,14 +4,15 @@ import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
+import { checkLocalSecrets } from './check-local-secrets.mjs';
+import { productionConnections } from './production-database.mjs';
 
+if (process.platform !== 'win32') process.umask(0o077);
+checkLocalSecrets();
 process.loadEnvFile('.env');
 const project = JSON.parse(readFileSync('.vercel/project.json', 'utf8'));
+if (project.projectName !== 'appachas') throw new Error('Expected the Appachas project.');
 const auth = JSON.parse(readFileSync(`${homedir()}/.local/share/com.vercel.cli/auth.json`, 'utf8'));
-const pooler = new URL(readFileSync('supabase/.temp/pooler-url', 'utf8').trim());
-if (!pooler.username.endsWith(`.${process.env.SUPABASE_PROJECT_REF}`)) throw new Error('Supabase project does not match .env');
-pooler.password = process.env.SUPABASE_DB_PASSWORD;
-pooler.searchParams.set('sslmode', 'require');
 
 async function api(path, method, body) {
   const response = await fetch(`https://api.vercel.com${path}${path.includes('?') ? '&' : '?'}teamId=${project.orgId}`, {
@@ -34,9 +35,12 @@ function secret(name, value) {
 
 const mode = process.argv[2];
 if (mode === 'environment') {
+  const { migrationUrl, runtimeUrl } = productionConnections(
+    readFileSync('supabase/.temp/pooler-url', 'utf8').trim(), process.env,
+  );
   const existing = await api(`/v10/projects/${project.projectId}/env`, 'GET');
   const values = {
-    DATABASE_URL: pooler.toString(),
+    DATABASE_URL: runtimeUrl,
     COOKIE_SECURE: 'true',
     APP_ENV: 'production',
     ALLOWED_ORIGINS: 'https://appachas.es,https://appachas.vercel.app',
@@ -47,7 +51,7 @@ if (mode === 'environment') {
     console.log(`Configured production variable ${key}`);
   }
   await api(`/v9/projects/${project.projectId}`, 'PATCH', { framework: 'fastapi', ssoProtection: null });
-  secret('PRODUCTION_DATABASE_URL', pooler.toString());
+  secret('PRODUCTION_DATABASE_URL', migrationUrl);
 } else if (mode === 'ci') {
   const token = await api('/v3/user/tokens', 'POST', { name: 'Appachas GitHub Actions', projectId: project.projectId });
   if (typeof token.bearerToken !== 'string') throw new Error('Vercel did not return a deployment token');
