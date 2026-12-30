@@ -1,6 +1,7 @@
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -12,6 +13,13 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+function stageInput(source, pythonOnly = false) {
+  const name = basename(source);
+  if (name.startsWith('.') || name === '__pycache__') return false;
+  const file = lstatSync(source);
+  return file.isDirectory() || (file.isFile() && (!pythonOnly || name.endsWith('.py')));
+}
 
 // Vercel CLI 59.11.7 passes native FastAPI exclusions under config.functions,
 // while @vercel/python 13.0.1 only reads config.excludeFiles when bundling.
@@ -34,13 +42,16 @@ export function prepareStage(root = repository) {
   }
   cpSync(join(root, 'backend/src'), join(stage, 'backend/src'), {
     recursive: true,
-    filter: (source) => basename(source) !== '__pycache__' && !source.endsWith('.pyc'),
+    filter: (source) => stageInput(source, true),
   });
-  cpSync(join(root, 'public'), join(stage, 'public'), { recursive: true });
+  cpSync(join(root, 'public'), join(stage, 'public'), {
+    recursive: true,
+    filter: (source) => stageInput(source),
+  });
   const config = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
   // The complete frontend was built before staging; this keeps the native
   // Python dependency installation while avoiding a second frontend toolchain.
-  config.buildCommand = 'true';
+  config.buildCommand = `node -e "require('node:fs').accessSync('public/index.html')"`;
   writeFileSync(join(stage, 'vercel.json'), `${JSON.stringify(config, null, 2)}\n`);
   return stage;
 }
@@ -61,9 +72,10 @@ function main() {
   if (!existsSync(join(repository, '.vercel/project.json'))) {
     throw new Error('Link the Vercel project before preparing its production build.');
   }
-  run('npm', ['run', 'build'], repository);
+  const npm = process.env.npm_execpath;
+  run(process.execPath, [npm, 'run', 'build'], repository);
   const stage = prepareStage();
-  run('npx', ['--yes', 'vercel@59.11.7', 'build', '--prod', '--yes', '--cwd', stage], stage);
+  run(process.execPath, [npm, 'exec', '--yes', '--', 'vercel@59.11.7', 'build', '--prod', '--yes', '--cwd', stage], stage);
   run(process.execPath, [join(repository, 'scripts/check-deployment.mjs'), '--root', stage], stage);
   writeFileSync(
     join(repository, '.vercel/release.json'),
