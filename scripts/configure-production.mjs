@@ -50,7 +50,6 @@ if (mode === 'environment') {
     await api(`/v10/projects/${project.projectId}/env?upsert=true`, 'POST', { key, value, type: 'encrypted', target: ['production'] });
     console.log(`Configured production variable ${key}`);
   }
-  await api(`/v9/projects/${project.projectId}`, 'PATCH', { framework: 'fastapi', ssoProtection: null });
   secret('PRODUCTION_DATABASE_URL', migrationUrl);
 } else if (mode === 'ci') {
   const token = await api('/v3/user/tokens', 'POST', { name: 'Appachas GitHub Actions', projectId: project.projectId });
