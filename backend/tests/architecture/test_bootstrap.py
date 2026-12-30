@@ -4,11 +4,15 @@ from types import SimpleNamespace
 
 import pytest
 from dependency_injector import providers
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.testclient import TestClient
 
 from appachas.contexts.groups.group_creation.application.handler import CreatedGroup
 from appachas.contexts.groups.shared.infrastructure.http.dependencies import connection
+from appachas.contexts.groups.shared.infrastructure.http.security import (
+    client_address,
+    creation_bucket,
+)
 from appachas.infrastructure.bootstrap.adapters import Settings, checked_database_url
 from appachas.infrastructure.bootstrap.container import Container
 from appachas.main import create_app
@@ -58,8 +62,11 @@ class FakePool:
         finally:
             self.released += 1
 
-    def execute(self, query):
+    def execute(self, query, params=None):
         return self
+
+    def fetchone(self):
+        return (1,)
 
 
 @pytest.fixture
@@ -80,10 +87,80 @@ def test_request_resource_returns_connection_and_lifespan_closes_pool(fake_appli
     app, pool = fake_application
     # Act / When
     with TestClient(app) as client:
-        response = client.get("/api/health")
+        response = client.get("/api/internal/ready", headers={"Authorization": "Bearer cron"})
     # Assert / Then
     assert response.status_code == 200
     assert (pool.opened, pool.closed, pool.acquired, pool.released) == (1, 1, 1, 1)
+
+
+def test_health_is_rate_limited_and_never_uses_the_pool(fake_application, caplog):
+    app, pool = fake_application
+    with TestClient(app) as client:
+        assert client.get("/api/health").json() == {"status": "ok"}
+        assert client.get("/api/health").status_code == 200
+        response = client.get("/api/health")
+    assert response.status_code == 429
+    assert response.json()["code"] == "rate_limited"
+    assert response.headers["Retry-After"] == "60"
+    assert response.headers["Cache-Control"] == "no-store"
+    assert pool.acquired == 0
+    assert "rate_limited endpoint=health" in caplog.text
+
+
+@pytest.mark.parametrize("route", ["ready", "expire"])
+def test_rejected_internal_checks_do_not_acquire_a_connection(fake_application, route):
+    app, pool = fake_application
+    with TestClient(app) as client:
+        for headers in ({}, {"Authorization": "Bearer invalid"}):
+            assert client.get(f"/api/internal/{route}", headers=headers).status_code == 403
+    assert pool.acquired == 0
+
+
+def test_quota_only_uses_platform_address_on_vercel(monkeypatch):
+    def address(header: bytes):
+        return client_address(
+            Request(
+                {
+                    "type": "http",
+                    "client": ("::ffff:192.0.2.1", 443),
+                    "headers": [
+                        (b"x-vercel-forwarded-for", header),
+                        (b"x-forwarded-for", b"192.0.2.2"),
+                    ],
+                }
+            )
+        )
+
+    monkeypatch.delenv("VERCEL", raising=False)
+    assert address(b"2001:db8::123") == "192.0.2.1"
+    monkeypatch.setenv("VERCEL", "1")
+    first = creation_bucket(address(b"2001:db8::123"), "secret")
+    assert creation_bucket(address(b"2001:db8::456"), "secret") == first
+    assert creation_bucket(address(b"2001:db8::456"), "another") != first
+    assert creation_bucket(address(b"2001:db8:0:1::1"), "secret") != first
+    assert creation_bucket("192.0.2.1", "") == 0
+
+
+def test_shared_quota_rejection_does_not_create_group_or_cookie(fake_application, caplog):
+    app, pool = fake_application
+    pool.fetchone = lambda: None
+    body = {
+        "name": "Viaje",
+        "start_date": "2026-02-01",
+        "end_date": "2026-02-02",
+        "timezone": "Europe/Madrid",
+        "members": ["A", "B"],
+        "creator_index": 0,
+    }
+    with TestClient(app) as client:
+        response = client.post("/api/groups", json=body, headers={"Origin": "http://testserver"})
+    assert response.status_code == 429
+    assert "set-cookie" not in response.headers
+    assert response.json()["code"] == "rate_limited"
+    assert response.headers["Retry-After"] == "60"
+    assert pool.acquired == pool.released == 1
+    assert "rate_limited endpoint=create" in caplog.text
+    assert "Viaje" not in caplog.text
 
 
 def test_failure_returns_request_resource_and_never_logs_private_exception(

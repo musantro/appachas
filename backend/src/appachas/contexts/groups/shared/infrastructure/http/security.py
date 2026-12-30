@@ -1,7 +1,10 @@
+import hmac
 import logging
+import os
 import threading
 import time
 from collections import defaultdict, deque
+from ipaddress import IPv6Address, ip_address
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
@@ -19,6 +22,35 @@ from appachas.contexts.groups.shared.domain.errors import (
 )
 
 logger = logging.getLogger("appachas")
+
+
+def client_address(request: Request) -> str:
+    address = request.client.host if request.client else ""
+    if os.environ.get("VERCEL") == "1":
+        address = request.headers.get("x-vercel-forwarded-for", address)
+    try:
+        ip = ip_address(address)
+    except ValueError:
+        return "unknown"
+    if isinstance(ip, IPv6Address):
+        # Collapse IPv4-mapped addresses and temporary IPv6 addresses in a /64.
+        return str(ip.ipv4_mapped or IPv6Address(int(ip) >> 64 << 64))
+    return str(ip)
+
+
+def creation_bucket(address: str, secret: str) -> int:
+    if not secret:
+        return 0  # A single shared quota when running without a configured key.
+    digest = hmac.digest(secret.encode(), f"appachas:create:{address}".encode(), "sha256")
+    return int.from_bytes(digest[:8], signed=True)
+
+
+def rate_limited(bucket: str):
+    logger.warning("rate_limited endpoint=%s", bucket)
+    response = problem(429, "rate_limited", "Demasiadas peticiones. Espera un minuto.")
+    response.headers["Retry-After"] = "60"
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def problem(status: int, code: str, detail: str, fields: dict | None = None):
@@ -114,13 +146,10 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             # Reject chunked oversized payloads too; Starlette replays the cached body.
             if len(await request.body()) > 65536:
                 return problem(413, "payload_too_large", "La petición es demasiado grande.")
-        if request.url.path.startswith("/api/") and request.url.path not in (
-            "/api/health",
-            "/api/internal/expire",
-        ):
-            address = request.client.host if request.client else "unknown"
-            bucket = "create" if request.url.path == "/api/groups" else "api"
-            maximum = self.settings.creation_rate_limit if bucket == "create" else 1200
+        if request.url.path.startswith("/api/"):
+            address = client_address(request)
+            bucket = {"/api/groups": "create", "/api/health": "health"}.get(request.url.path, "api")
+            maximum = 1200 if bucket == "api" else self.settings.creation_rate_limit
             key = f"{address}:{bucket}"
             now = time.monotonic()
             with self.lock:
@@ -132,8 +161,10 @@ class SecurityMiddleware(BaseHTTPMiddleware):
                 while events and events[0] <= now - 60:
                     events.popleft()
                 if len(events) >= maximum:
-                    return problem(429, "rate_limited", "Demasiadas peticiones. Espera un minuto.")
+                    return rate_limited(bucket)
                 events.append(now)
+            if bucket == "create":
+                request.state.creation_bucket = creation_bucket(address, self.settings.cron_secret)
         try:
             response = await call_next(request)
         except Exception as error:

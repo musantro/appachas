@@ -1,8 +1,15 @@
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from secrets import randbits
+from threading import Barrier
 
 import psycopg
 import pytest
 
+from appachas.contexts.groups.shared.infrastructure.persistence.quota import (
+    expire_creation_limits,
+    reserve_creation,
+)
 from appachas.contexts.groups.shared.infrastructure.persistence.repository import (
     PostgresUnitOfWork,
 )
@@ -12,6 +19,44 @@ from tests.integration.contexts.groups.shared.test_postgres import (
 )
 
 pytestmark = pytest.mark.integration
+
+
+def test_two_instances_and_cold_start_share_a_rolling_quota(database):
+    url, admin = database
+    bucket = randbits(62)
+    gate = Barrier(2, timeout=10)
+
+    def attempt(_):
+        with psycopg.connect(url, autocommit=True) as instance:
+            instance.execute("SET ROLE appachas_runtime")
+            gate.wait()
+            return reserve_creation(instance, bucket, 1)
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            assert sorted(executor.map(attempt, range(2))) == [False, True]
+        with psycopg.connect(url, autocommit=True) as restarted:
+            restarted.execute("SET ROLE appachas_runtime")
+            assert not reserve_creation(restarted, bucket, 1)
+            assert reserve_creation(restarted, bucket + 1, 1)
+            restarted.execute(
+                """UPDATE appachas.creation_limits SET hits=ARRAY[now() - interval '61 seconds']
+                   WHERE bucket IN (%s, %s)""",
+                (bucket, bucket + 1),
+            )
+            assert reserve_creation(restarted, bucket, 1)
+            expire_creation_limits(restarted)
+            assert not reserve_creation(restarted, bucket, 1)
+            assert (
+                restarted.execute(
+                    "SELECT 1 FROM appachas.creation_limits WHERE bucket=%s", (bucket + 1,)
+                ).fetchone()
+                is None
+            )
+    finally:
+        admin.execute(
+            "DELETE FROM appachas.creation_limits WHERE bucket IN (%s,%s)", (bucket, bucket + 1)
+        )
 
 
 def test_runtime_can_read_and_edit_a_group_but_cannot_manage_the_database(persisted_group):

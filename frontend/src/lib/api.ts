@@ -67,6 +67,14 @@ async function request<T>(
     );
   }
   if (!response.ok) {
+    // The edge can return HTML before FastAPI has a chance to send Problem JSON.
+    if (response.status === 429) {
+      throw new ApiError(
+        429,
+        "rate_limited",
+        "Demasiadas peticiones. Espera un minuto.",
+      );
+    }
     const problem = await response.json().catch(() => null);
     throw new ApiError(
       response.status,
