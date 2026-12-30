@@ -143,9 +143,6 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             length = request.headers.get("content-length", "0")
             if not length.isdigit() or int(length) > 65536:
                 return problem(413, "payload_too_large", "La petición es demasiado grande.")
-            # Reject chunked oversized payloads too; Starlette replays the cached body.
-            if len(await request.body()) > 65536:
-                return problem(413, "payload_too_large", "La petición es demasiado grande.")
         if request.url.path.startswith("/api/"):
             address = client_address(request)
             bucket = {"/api/groups": "create", "/api/health": "health"}.get(request.url.path, "api")
@@ -165,6 +162,9 @@ class SecurityMiddleware(BaseHTTPMiddleware):
                 events.append(now)
             if bucket == "create":
                 request.state.creation_bucket = creation_bucket(address, self.settings.cron_secret)
+        # Check chunked bodies after the local quota, before parsing or touching PostgreSQL.
+        if request.method not in ("GET", "HEAD", "OPTIONS") and len(await request.body()) > 65536:
+            return problem(413, "payload_too_large", "La petición es demasiado grande.")
         try:
             response = await call_next(request)
         except Exception as error:

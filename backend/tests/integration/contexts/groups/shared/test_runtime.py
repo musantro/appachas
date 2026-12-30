@@ -12,6 +12,7 @@ from appachas.contexts.groups.shared.infrastructure.persistence.quota import (
 )
 from appachas.contexts.groups.shared.infrastructure.persistence.repository import (
     PostgresUnitOfWork,
+    production_ready,
 )
 from tests.integration.contexts.groups.shared.test_postgres import database as database
 from tests.integration.contexts.groups.shared.test_postgres import (
@@ -57,6 +58,14 @@ def test_two_instances_and_cold_start_share_a_rolling_quota(database):
         admin.execute(
             "DELETE FROM appachas.creation_limits WHERE bucket IN (%s,%s)", (bucket, bucket + 1)
         )
+
+
+def test_production_probe_checks_the_active_role_and_quota_table(database):
+    _, connection = database
+    assert not production_ready(connection)
+    with connection.transaction():
+        connection.execute("SET LOCAL ROLE appachas_runtime")
+        assert production_ready(connection)
 
 
 def test_runtime_can_read_and_edit_a_group_but_cannot_manage_the_database(persisted_group):

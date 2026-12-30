@@ -62,7 +62,10 @@
 - `GET /api/health` comprueba la API sin consultar PostgreSQL.
   `GET /api/internal/ready` verifica la conexión con el mismo encabezado
   `Authorization` de tipo Bearer que el cron. Nunca lo incluyas en la URL.
-  El rechazo debe ser 403 sin adquirir conexión. No uses el cron como sonda.
+  El rechazo debe ser 403 sin adquirir conexión. En producción, un 200
+  requiere el rol dedicado, RLS activo sobre los grupos, permiso de lectura
+  y permiso para insertar contadores de la revisión 0008. Un rol equivocado
+  devuelve 503 sin revelar datos. No uses el cron como sonda.
 - Para alertas de operación, agrupa `rate_limited endpoint=create`,
   `rate_limited endpoint=health`, los 429 del firewall y `database_unavailable`.
   Investiga cualquier fallo consecutivo del monitor y subidas sostenidas de

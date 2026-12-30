@@ -93,6 +93,18 @@ def test_request_resource_returns_connection_and_lifespan_closes_pool(fake_appli
     assert (pool.opened, pool.closed, pool.acquired, pool.released) == (1, 1, 1, 1)
 
 
+def test_readiness_rejects_an_unexpected_production_role_without_details(fake_application, caplog):
+    app, pool = fake_application
+    pool.fetchone = lambda: None
+    with TestClient(app) as client:
+        response = client.get("/api/internal/ready", headers={"Authorization": "Bearer cron"})
+    assert response.status_code == 503
+    assert response.json()["code"] == "service_unavailable"
+    assert "appachas_runtime" not in response.text
+    assert "database_unavailable" in caplog.text
+    assert pool.acquired == pool.released == 1
+
+
 def test_health_is_rate_limited_and_never_uses_the_pool(fake_application, caplog):
     app, pool = fake_application
     with TestClient(app) as client:
@@ -196,12 +208,14 @@ def test_cross_origin_mutation_rejected_before_acquiring_connection(fake_applica
     assert pool.acquired == 0
 
 
-def test_creation_rate_limit_returns_problem_details(fake_application):
+def test_creation_rate_limit_returns_problem_details(fake_application, monkeypatch):
     # Arrange / Given
     app, _ = fake_application
     with TestClient(app) as client:
         for _ in range(2):
             client.post("/api/groups", json={}, headers={"Origin": "http://testserver"})
+        # A request already over quota should not buffer the body.
+        monkeypatch.setattr(Request, "body", lambda _: pytest.fail("read a rejected body"))
         # Act / When
         response = client.post("/api/groups", json={}, headers={"Origin": "http://testserver"})
     # Assert / Then

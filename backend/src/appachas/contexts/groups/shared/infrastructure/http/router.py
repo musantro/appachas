@@ -2,7 +2,7 @@ import secrets
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from psycopg import Connection
+from psycopg import Connection, OperationalError
 
 from appachas.contexts.groups.group_creation.public import CreateGroup
 from appachas.contexts.groups.identity_claim.public import ClaimIdentity
@@ -51,6 +51,7 @@ from appachas.contexts.groups.shared.infrastructure.persistence.quota import (
     expire_creation_limits,
     reserve_creation,
 )
+from appachas.contexts.groups.shared.infrastructure.persistence.repository import production_ready
 from appachas.infrastructure.bootstrap.adapters import token_hash
 
 MigrationSourceAccess = Annotated[Access, Depends(migration_access(source=True))]
@@ -104,8 +105,12 @@ def require_internal(request: Request):
 @router.get(
     "/api/internal/ready", dependencies=[Depends(require_internal)], include_in_schema=False
 )
-def ready(current: Annotated[Connection, Depends(connection)]):
-    current.execute("SELECT 1")
+def ready(request: Request, current: Annotated[Connection, Depends(connection)]):
+    if request.app.state.container.settings().app_env == "production":
+        if not production_ready(current):
+            raise OperationalError("Runtime unavailable")
+    else:
+        current.execute("SELECT 1")
     return HealthResponse(status="ok")
 
 
