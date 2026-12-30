@@ -826,6 +826,51 @@ test("mobile settlement copies and shares only payment lines and closing retains
   ).toBeVisible();
 });
 
+test("the final three days promote the server's deletion date and a reachable CSV", async ({
+  groups,
+  page,
+}) => {
+  test.skip(
+    !["127.0.0.1", "localhost"].includes(new URL(groups.origin).hostname),
+    "Local clock simulation only",
+  );
+  const created = await groups.create();
+  await created.creator.write(
+    "POST",
+    "/movements",
+    expenseInput(created.group),
+  );
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto(created.creatorUrl);
+  const save = page.getByRole("link", { name: /Ver liquidación y guardar/ });
+  await expect(page.getByText(/Eliminación prevista el/)).toBeVisible();
+  await expect(save).toHaveCount(0);
+
+  // Only advance the calendar sent to this page. Keep the real expiry and data.
+  await page.route("**/api/group", async (route) => {
+    const response = await route.fetch();
+    const group = await response.json();
+    const today = new Date(group.expires_on);
+    today.setUTCDate(today.getUTCDate() - 3);
+    await route.fulfill({
+      response,
+      json: { ...group, today: today.toISOString().slice(0, 10) },
+    });
+  });
+  await page.reload();
+  await expect(save).toBeVisible();
+  await accessible(page);
+  await save.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status")).toContainText(/Descarga el resumen/);
+  const download = page.getByRole("button", { name: "Descargar CSV" });
+  await expect(download).toBeInViewport();
+  await accessible(page);
+  const result = page.waitForEvent("download");
+  await download.click();
+  expect((await result).suggestedFilename()).toMatch(/\.csv$/);
+});
+
 test("mobile settlement records one pending payment through the existing contribution flow", async ({
   page,
   groups,

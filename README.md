@@ -60,15 +60,17 @@ npm run check
 npm run test:unit
 npm run generate:api
 npm run test:integration
-npm run build
+npm run build:test-domains
 npx playwright install --with-deps chromium webkit
 npm run test:e2e
 ```
 
 Integration and acceptance require the migrated local PostgreSQL database.
 Playwright starts FastAPI and the built frontend preview automatically. The
-browser suite uses mobile Chromium and a focused WebKit movement-form layout
-regression; HTTP acceptance verifies concurrency,
+test build permits loopback origins. Use `npm run build` for the production
+bundle, which requires the official domain for group creation and invitations.
+The browser suite covers layout and persistent sessions in Chromium and
+WebKit. HTTP acceptance verifies concurrency,
 permissions, exact cents and invalid inputs against the real API. Tests delete
 only their own groups. Browser traces and recordings are disabled because they
 can contain private group links. See the [acceptance matrix](docs/acceptance.md).
@@ -105,7 +107,7 @@ is passed in process arguments or stored in build command logs.
 In CI, `npm run pull:production` downloads only project-level build settings,
 so the deployment credential can remain restricted to Appachas.
 
-Production requires Vercel variables `DATABASE_URL`, `ALLOWED_ORIGINS`,
+Production requires Vercel variables `DATABASE_URL`,
 `COOKIE_SECURE=true`, `APP_ENV=production` and `CRON_SECRET`. The GitHub repository
 requires `PRODUCTION_DATABASE_URL`, `VERCEL_TOKEN`, `VERCEL_ORG_ID` and
 `VERCEL_PROJECT_ID` as encrypted Actions secrets. The Vercel token should be
