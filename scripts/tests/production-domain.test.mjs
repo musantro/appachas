@@ -11,7 +11,7 @@ function application({ redirect, redirectStatus = 308, missingStatus = 404, prev
     if (url.pathname.startsWith('/grupo/') && preview) return new Response('<meta property="og:image" content="https://appachas.es/appachas.png">', { headers: { 'content-type': 'text/html' } });
     if (url.pathname === '/api/health') return Response.json({ status: 'ok' });
     if (url.pathname === '/api/not-a-route') return new Response(null, { status: missingStatus });
-    if (url.pathname === '/assets/app.js') return new Response('app();');
+    if (url.pathname === '/assets/app.js') return new Response('app();', { headers: { 'content-type': 'application/javascript' } });
     return new Response('<title>Appachas</title><div id="root"></div><script src="/assets/app.js"></script>', { headers: { 'content-type': 'text/html' } });
   };
   return { request, calls };
@@ -61,4 +61,46 @@ test('the temporary method-preserving redirect used by Vercel is accepted too', 
 
 test('unknown API routes cannot be hidden by the SPA fallback', async () => {
   await assert.rejects(verifyProduction(undefined, application({ missingStatus: 200 }).request), /must remain 404/);
+});
+
+test('a stale bundle 404 refreshes the entry page and verifies the new asset', async () => {
+  const { request, calls } = application();
+  const pauses = [];
+  let first = true;
+  const rolling = async (url, options) => {
+    if (url.pathname === '/' && first) {
+      first = false;
+      return new Response('<title>Appachas</title><div id="root"></div><script src="/assets/old.js"></script>',
+        { headers: { 'content-type': 'text/html' } });
+    }
+    if (url.pathname === '/assets/old.js') return new Response(null, { status: 404 });
+    return request(url, options);
+  };
+  await verifyProduction(undefined, rolling, (ms) => pauses.push(ms));
+  assert.deepEqual(pauses, [2000]);
+  assert.deepEqual(calls.slice(0, 3).map((call) => call.url.pathname), ['/', '/assets/app.js', '/api/health']);
+  assert.equal(calls.length, 11);
+});
+
+test('a persistent 404 has a 30-second retry budget, other failures and HTML fail immediately', async () => {
+  for (const status of [404, 403, 500, 200]) {
+    const { request } = application();
+    const pauses = [];
+    const broken = (url, options) => url.pathname === '/assets/app.js'
+      ? new Response('<html></html>', { status, headers: { 'content-type': 'text/html' } })
+      : request(url, options);
+    await assert.rejects(verifyProduction(undefined, broken, (ms) => pauses.push(ms)), /JavaScript asset/);
+    assert.deepEqual(pauses, status === 404 ? [2000, 4000, 8000, 16000] : []);
+  }
+});
+
+test('the release probe never follows a script URL off the deployment', async () => {
+  const paths = [];
+  const request = async (url) => {
+    paths.push(url.href);
+    return new Response('<title>Appachas</title><div id="root"></div><script src="//example.org/assets/app.js"></script>',
+      { headers: { 'content-type': 'text/html' } });
+  };
+  await assert.rejects(verifyProduction(undefined, request), /JavaScript asset/);
+  assert.deepEqual(paths, ['https://appachas.es/']);
 });
