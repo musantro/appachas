@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import EmbeddedPostgres from 'embedded-postgres';
 
-const databaseDir = new URL('../.local/postgres', import.meta.url).pathname;
+const databaseDir = fileURLToPath(new URL('../.local/postgres', import.meta.url));
 mkdirSync(new URL('../.local', import.meta.url), { recursive: true });
 const postgres = new EmbeddedPostgres({
   databaseDir,
