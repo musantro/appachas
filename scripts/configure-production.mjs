@@ -54,7 +54,11 @@ if (mode === 'environment') {
   }
   secret('PRODUCTION_DATABASE_URL', migrationUrl);
 } else if (mode === 'ci') {
-  const token = await api('/v3/user/tokens', 'POST', { name: 'Appachas GitHub Actions', projectId: project.projectId });
+  const token = await api('/v3/user/tokens', 'POST', {
+    name: 'Appachas GitHub Actions',
+    projectId: project.projectId,
+    expiresAt: Date.now() + 365 * 24 * 60 * 60 * 1000,
+  });
   if (typeof token.bearerToken !== 'string') throw new Error('Vercel did not return a deployment token');
   for (const environment of ['production', 'production-maintainers']) {
     secret('VERCEL_TOKEN', token.bearerToken, environment);

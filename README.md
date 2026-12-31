@@ -106,7 +106,8 @@ An exact match between the pushed commit and one merged maintainer PR selects
 the `production-maintainers` environment, restricted to the `master` branch.
 Other merges and manual runs use `production` with independent review. Both
 environments need a project-scoped `VERCEL_TOKEN` stored as an environment
-secret. Deployment always requires both `quality` and `acceptance`.
+secret. Rotate it in both environments before the one-year expiration.
+Deployment always requires both `quality` and `acceptance`.
 
 `npm run build:production` builds from an explicit allowlist in an isolated
 temporary directory and verifies the resulting Python package. This prevents
