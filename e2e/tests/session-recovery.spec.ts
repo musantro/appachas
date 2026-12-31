@@ -9,6 +9,45 @@ async function claim(page: Page) {
   ).toBeVisible();
 }
 
+test("mobile recovery stays in reach when another name is still available", async ({
+  groups,
+  page,
+}) => {
+  const created = await groups.create();
+  const previous = await groups.member(created);
+  await previous.write("POST", "/claims", {
+    member_id: created.group.members[1].id,
+  });
+
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto(created.memberUrl);
+  const bruno = page.getByRole("radio", { name: /Bruno/ });
+  await expect(bruno).toBeDisabled();
+  await expect(page.getByRole("radio", { name: /Carla/ })).toBeEnabled();
+  const help = page.getByText("¿Tu nombre está ocupado?", { exact: true });
+  await expect(help).toBeInViewport({ ratio: 1 });
+  await help.click();
+  await expect(
+    page.getByText("Liberar identidad", { exact: true }),
+  ).toBeVisible();
+
+  const member = (await created.creator.read()).members[1];
+  await created.creator.write("POST", `/members/${member.id}/release`, {
+    version: member.version,
+  });
+  await page.getByRole("button", { name: "Actualizar integrantes" }).click();
+  await expect(bruno).toBeEnabled();
+  await expect(
+    page.getByRole("group", { name: "Integrantes del grupo" }),
+  ).toBeFocused();
+  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Confirmar identidad" }),
+  ).toBeDisabled();
+  await claim(page);
+  await expect(page.getByText("Hola, Bruno", { exact: true })).toBeVisible();
+});
+
 for (const engine of ["webkit", "chromium"] as const) {
   test(`${engine}: a persistent profile reopens, recovers after cookie loss and respects release`, async ({
     groups,

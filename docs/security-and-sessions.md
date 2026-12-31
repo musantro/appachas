@@ -105,6 +105,59 @@ El puerto de WebKit para Windows puede indicar `None` aun con una cabecera
 `SameSite=Strict`. Se comprueba la cabecera recibida y la API rechaza peticiones
 de grupo con `Sec-Fetch-Site: cross-site`.
 
+### Prueba de recuperación en Android
+
+Con tres integrantes, reservar el segundo nombre en otro perfil. Al abrir la
+invitación, la ayuda debe estar antes de la lista, aunque quede un nombre libre.
+Tras liberar el segundo nombre y pulsar «Actualizar integrantes», el foco vuelve
+a la lista. Ninguna identidad queda seleccionada. Confirmar exige elegir una.
+La prueba móvil de `e2e/tests/session-recovery.spec.ts` cubre esta secuencia.
+
+En un Pixel 7 virtual con Android 16 y Chrome 133.0.6943.137 se probó la
+compilación de producción con HTTPS y grupos sintéticos locales. Cada intento
+empezó con un grupo nuevo. Se midió desde la confirmación de la identidad
+hasta la detención forzada de Chrome. Se alternó el orden de los casos.
+
+| Estado al detener Chrome | Demora | Reaperturas con la misma identidad |
+| --- | ---: | ---: |
+| En primer plano | 2,5 s | 0 de 3 |
+| Tras volver a Inicio | 2,5 s | 3 de 3 |
+| En primer plano | 35,5 s | 3 de 3 |
+
+En los tres fallos faltaba la cookie. La API respondió 403 y la identidad
+siguió reservada. En los otros seis casos respondió 200. La [persistencia
+por lotes de Chromium](https://github.com/chromium/chromium/blob/133.0.6943.137/net/extras/sqlite/sqlite_persistent_cookie_store.cc#L335-L341)
+es una explicación posible. Estos resultados no establecen un tiempo de espera
+seguro ni explican por sí solos el caso de Safari.
+
+El menú de compartir de Android recibió la URL de integrante y la advertencia
+del dominio. Se comprobó que el acceso privado estaba ausente y se canceló
+sin enviar el mensaje. Se verificaron también `www`, `/g`, el origen anterior
+y los permisos tras cambiar el camino de la URL.
+
+### Safari y vistas previas de Apple
+
+Se probó el mismo flujo con [Safari 18.6 en un iPhone 16](https://github.com/musantro/appachas/actions/runs/52986386130/job/164057885502)
+y [Safari 26.5 en un iPhone 17](https://github.com/musantro/appachas/actions/runs/52984145661/job/164050341685)
+de Xcode Simulator. Cada prueba usó HTTPS local, un perfil nuevo, PostgreSQL
+y un grupo de tres personas. Se abrió la invitación desde otro origen.
+
+- La ayuda apareció antes de la lista. Tras liberar el nombre, la persona
+  pudo actualizar, elegirlo y confirmar.
+- La identidad se conservó tras reiniciar Safari y el simulador. También
+  funcionó la ruta anterior. Cambiar solo el camino de una invitación a
+  la ruta privada mantuvo el rol de integrante.
+- Un enlace privado incompleto no consultó la API. Tras la revocación del
+  acceso, la cookie anterior dejó de identificar a la persona. Solo el
+  enlace privado válido abrió el grupo como creador.
+
+[Link Presentation de Apple](https://developer.apple.com/documentation/linkpresentation/lpmetadataprovider)
+obtuvo el título genérico de Appachas, su dominio y la imagen en las
+tres rutas públicas de producción. No se usaron enlaces de grupos reales.
+La vista dentro de cada aplicación de mensajería requiere otra comprobación.
+
+### Pruebas pendientes en dispositivos
+
 Queda por comprobar la persistencia temporal en iPhone físico. Repetir en
 Safari normal y privado, en el navegador de la app de mensajería y en la
 pantalla de inicio. Probar reapertura inmediata, a 24 horas y tras varios días
