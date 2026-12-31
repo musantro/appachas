@@ -52,10 +52,19 @@ for (const engine of ["webkit", "chromium"] as const) {
       await context.close();
       context = await launch();
       page = await context.newPage();
-      await page.goto(created.memberUrl);
+      // Reopen the invitation from a different site, as in a web messenger.
+      await page.route("https://messages.test/**", (route) =>
+        route.fulfill({
+          contentType: "text/html",
+          body: `<a href="${created.memberUrl}">Appachas</a>`,
+        }),
+      );
+      await page.goto("https://messages.test/");
+      await page.getByRole("link", { name: "Appachas" }).click();
       await expect(
         page.getByText("Hola, Bruno", { exact: true }),
       ).toBeVisible();
+      expect(page.url() === clean).toBe(true);
       const session = await context.request.get("/api/group", {
         headers: { "X-Appachas-Group": created.group.id },
       });

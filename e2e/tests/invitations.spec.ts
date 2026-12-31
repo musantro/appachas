@@ -1,5 +1,33 @@
 import { expect, test } from "../support";
 
+test("incomplete invitations explain how to reopen the right link without looking up a group", async ({
+  page,
+}) => {
+  let apiCalls = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/")) apiCalls++;
+  });
+  for (const [path, advice] of [
+    ["/grupo/entrar", "el mismo navegador"],
+    ["/grupo/privado", "No lo compartas"],
+  ]) {
+    await page.goto(path);
+    await expect(
+      page.getByRole("heading", { name: "Falta parte del enlace" }),
+    ).toBeVisible();
+    await expect(page.getByText(advice, { exact: false })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Volver al inicio" }),
+    ).toHaveAttribute("href", "/");
+  }
+  await page.goto("/grupo/entrar#invalid");
+  await expect(
+    page.getByRole("heading", { name: "Grupo no disponible" }),
+  ).toBeVisible();
+  expect(new URL(page.url()).hash).toBe("");
+  expect(apiCalls).toBe(0);
+});
+
 test("entry routes have private static previews and keep credentials out of page requests", async ({
   groups,
   page,
