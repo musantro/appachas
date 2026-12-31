@@ -16,6 +16,11 @@ concurrency:
 jobs:
   quality:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      release-environment: ${{ steps.release.outputs.environment }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -39,6 +44,12 @@ jobs:
       - name: Generated API contract is committed
         run: git diff --exit-code -- backend/openapi.json frontend/src/lib/api.generated.ts
       - run: npm --prefix frontend run build
+      - name: Identify the merged pull request author
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/review-policy.mjs release >> "$GITHUB_OUTPUT"
 
   acceptance:
     needs: quality
@@ -90,7 +101,7 @@ jobs:
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
-      name: production
+      name: ${{ needs.quality.outputs.release-environment || 'production' }}
       url: https://appachas.es
     env:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}

@@ -88,6 +88,11 @@ the pipeline rejects uncommitted generated changes.
 
 Make changes on a dedicated branch and submit a pull request against `master`.
 Run the relevant checks locally, and ensure GitHub Actions passes before merge.
+The `review-policy` status recognises PRs by musantro and foxeProjects using
+their GitHub account IDs. Other authors need an approval from either maintainer
+on the current revision. Outstanding requests for changes still block the PR.
+The check runs the policy from `master` and reads reviews directly from GitHub.
+Changing a display name, commit author, or the person merging has no effect.
 
 ## Production and CI/CD
 
@@ -97,6 +102,12 @@ On pull requests and `master`, it also migrates an isolated PostgreSQL 17 servic
 and runs all integration and browser acceptance tests. Only `master`, after
 these checks pass, can migrate production,
 deploy the tested source to Vercel, and verify the published API and static app.
+An exact match between the pushed commit and one merged maintainer PR selects
+the `production-maintainers` environment, restricted to the `master` branch.
+Other merges and manual runs use `production` with independent review. Both
+environments need a project-scoped `VERCEL_TOKEN` stored as an environment
+secret. Rotate it in both environments before the one-year expiration.
+Deployment always requires both `quality` and `acceptance`.
 
 `npm run build:production` builds from an explicit allowlist in an isolated
 temporary directory and verifies the resulting Python package. This prevents
@@ -116,8 +127,8 @@ for Vercel and the owner only for GitHub migrations. Both require TLS.
 Follow the [operations guide](docs/production-security.md) before using
 `scripts/configure-production.mjs` with existing linked CLI sessions.
 If the CLI session cannot create tokens, create a project-scoped token through
-Vercel's Account Tokens dashboard and save it directly as `VERCEL_TOKEN` in
-GitHub Actions secrets; do not paste it into source files or chat.
+Vercel's Account Tokens dashboard. Store it as `VERCEL_TOKEN` in each of the
+two deployment environments. Never paste it into source files or chat.
 
 The daily authenticated `/api/internal/expire` cron physically deletes groups
 after 10 days without a new movement after the end date, with an absolute
