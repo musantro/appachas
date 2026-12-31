@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
+    "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host 0.0.0.0",
+    "preview": "vite preview",
     "check": "biome check . && tsc --noEmit",
     "format": "biome check --write .",
     "test": "vitest run",
@@ -22,7 +22,7 @@
     "lucide-react": "^0.468.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "react-router-dom": "^7.9.0",
+    "react-router-dom": "^7.18.8",
     "tailwind-merge": "^3.3.0"
   },
   "devDependencies": {
@@ -35,11 +35,11 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.0.3",
-    "jsdom": "^26.1.0",
+    "jsdom": "^27.4.0",
     "openapi-typescript": "^7.10.1",
     "tailwindcss": "^4.1.14",
     "typescript": "^5.9.2",
-    "vite": "^7.1.7",
-    "vitest": "^4.1.11"
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12"
   }
 }
