@@ -2,7 +2,7 @@ import secrets
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from psycopg import Connection
+from psycopg import Connection, OperationalError
 
 from appachas.contexts.groups.group_creation.public import CreateGroup
 from appachas.contexts.groups.identity_claim.public import ClaimIdentity
@@ -46,6 +46,12 @@ from appachas.contexts.groups.shared.infrastructure.http.models import (
     SettlementResponse,
     VersionRequest,
 )
+from appachas.contexts.groups.shared.infrastructure.http.security import rate_limited
+from appachas.contexts.groups.shared.infrastructure.persistence.quota import (
+    expire_creation_limits,
+    reserve_creation,
+)
+from appachas.contexts.groups.shared.infrastructure.persistence.repository import production_ready
 from appachas.infrastructure.bootstrap.adapters import token_hash
 
 MigrationSourceAccess = Annotated[Access, Depends(migration_access(source=True))]
@@ -86,8 +92,26 @@ def movement_input(body: MovementRequest) -> MovementInput:
 
 
 @router.get("/api/health", response_model=HealthResponse)
-def health(current: Annotated[Connection, Depends(connection)]):
-    current.execute("SELECT 1")
+def health():
+    return HealthResponse(status="ok")
+
+
+def require_internal(request: Request):
+    expected = request.app.state.container.settings().cron_secret
+    actual = request.headers.get("authorization", "")
+    if not expected or not secrets.compare_digest(actual.encode(), f"Bearer {expected}".encode()):
+        raise Forbidden("cron_forbidden", "Acceso no permitido.")
+
+
+@router.get(
+    "/api/internal/ready", dependencies=[Depends(require_internal)], include_in_schema=False
+)
+def ready(request: Request, current: Annotated[Connection, Depends(connection)]):
+    if request.app.state.container.settings().app_env == "production":
+        if not production_ready(current):
+            raise OperationalError("Runtime unavailable")
+    else:
+        current.execute("SELECT 1")
     return HealthResponse(status="ok")
 
 
@@ -96,8 +120,12 @@ def create_group(
     body: CreateGroupRequest,
     request: Request,
     response: Response,
+    current: Annotated[Connection, Depends(connection)],
     operation=Depends(handler("create_group")),
 ):
+    maximum = request.app.state.container.settings().creation_rate_limit
+    if not reserve_creation(current, request.state.creation_bucket, maximum):
+        return rate_limited("create")
     result = operation.handle(CreateGroup(**body.model_dump()))
     set_session_cookie(response, request, result.group.id, result.session_token)
     origin = request.state.entry_origin
@@ -342,10 +370,11 @@ def close_group(
     return response
 
 
-@router.get("/api/internal/expire", response_model=ExpiryResponse)
-def expire(request: Request, operation=Depends(handler("expire_groups"))):
-    expected = request.app.state.container.settings().cron_secret
-    actual = request.headers.get("authorization", "")
-    if not expected or not secrets.compare_digest(actual, f"Bearer {expected}"):
-        raise Forbidden("cron_forbidden", "Acceso no permitido.")
+@router.get(
+    "/api/internal/expire", response_model=ExpiryResponse, dependencies=[Depends(require_internal)]
+)
+def expire(
+    current: Annotated[Connection, Depends(connection)], operation=Depends(handler("expire_groups"))
+):
+    expire_creation_limits(current)
     return ExpiryResponse(deleted=operation.handle())

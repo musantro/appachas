@@ -12,7 +12,7 @@
     "dev": "node scripts/dev.mjs",
     "db:start": "node scripts/local-db.mjs",
     "db:migrate": "uv run --project backend alembic -c backend/alembic.ini upgrade head",
-    "check": "npm --prefix frontend run check && uv run --project backend ruff check backend && uv run --project backend ruff format --check backend && uv run --project backend ty check --project backend",
+    "check": "node scripts/check-local-secrets.mjs && npm --prefix frontend run check && uv run --project backend ruff check backend && uv run --project backend ruff format --check backend && uv run --project backend ty check --project backend",
     "test:unit": "uv run --project backend pytest backend/tests/unit backend/tests/architecture && npm --prefix frontend test -- --run && npm run test:infra",
     "test:infra": "node --test scripts/tests/*.test.mjs",
     "test:integration": "uv run --project backend pytest backend/tests/integration",

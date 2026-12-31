@@ -111,8 +111,10 @@ Production requires Vercel variables `DATABASE_URL`,
 `COOKIE_SECURE=true`, `APP_ENV=production` and `CRON_SECRET`. The GitHub repository
 requires `PRODUCTION_DATABASE_URL`, `VERCEL_TOKEN`, `VERCEL_ORG_ID` and
 `VERCEL_PROJECT_ID` as encrypted Actions secrets. The Vercel token should be
-restricted to this project. Configuration can be prepared from existing linked
-CLI sessions using `scripts/configure-production.mjs`; it never prints secrets.
+restricted to this project. Use a separate, restricted `appachas_runtime` login
+for Vercel and the owner only for GitHub migrations. Both require TLS.
+Follow the [operations guide](docs/production-security.md) before using
+`scripts/configure-production.mjs` with existing linked CLI sessions.
 If the CLI session cannot create tokens, create a project-scoped token through
 Vercel's Account Tokens dashboard and save it directly as `VERCEL_TOKEN` in
 GitHub Actions secrets; do not paste it into source files or chat.

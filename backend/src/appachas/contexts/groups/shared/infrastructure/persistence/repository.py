@@ -8,6 +8,17 @@ from appachas.contexts.groups.shared.application.ports import Actor, Session, Se
 from appachas.contexts.groups.shared.domain.models import Allocation, Group, Member, Movement
 
 
+def production_ready(connection: Connection) -> bool:
+    # Check the effective identity and migration without reading any group rows.
+    row = connection.execute(
+        """SELECT 1 WHERE current_user = 'appachas_runtime'
+           AND row_security_active(to_regclass('appachas.groups'))
+           AND has_table_privilege(to_regclass('appachas.groups'), 'SELECT')
+           AND has_table_privilege(to_regclass('appachas.creation_limits'), 'INSERT')"""
+    ).fetchone()
+    return row is not None
+
+
 class PostgresRepository:
     def __init__(self, connection: Connection[dict[str, Any]]):
         self.connection = connection

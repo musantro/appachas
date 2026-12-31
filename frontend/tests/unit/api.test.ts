@@ -4,6 +4,18 @@ import { ApiError, api } from "../../src/lib/api";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("typed HTTP adapter", () => {
+  it("explains the retry window even when the firewall returns HTML", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("<html/>", { status: 429 })),
+    );
+    await expect(api.group("fixture")).rejects.toMatchObject({
+      status: 429,
+      code: "rate_limited",
+      message: "Demasiadas peticiones. Espera un minuto.",
+    });
+  });
+
   it("uses cookie-only POSTs for every migration phase and never returns a session secret", async () => {
     const transport = vi
       .fn()

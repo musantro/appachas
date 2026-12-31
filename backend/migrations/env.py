@@ -4,7 +4,9 @@ from alembic import context
 from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool
 
-url = os.environ["DATABASE_URL"].replace("postgres://", "postgresql://", 1)
+from appachas.infrastructure.bootstrap.adapters import checked_database_url
+
+url = checked_database_url(os.environ["DATABASE_URL"]).replace("postgres://", "postgresql://", 1)
 url = url.replace("postgresql://", "postgresql+psycopg://", 1)
 
 if context.is_offline_mode():
