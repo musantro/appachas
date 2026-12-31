@@ -101,7 +101,7 @@ jobs:
     if: github.event_name == 'pull_request' && github.head_ref == 'fix/app-18-mobile-recovery' && github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
-    timeout-minutes: 16
+    timeout-minutes: 24
     strategy:
       fail-fast: false
       matrix:
@@ -136,6 +136,9 @@ jobs:
       - run: npm run build:test-domains
       - name: Test Mobile Safari against disposable local HTTPS and PostgreSQL
         run: bash e2e/ios-probe/run.sh
+      - name: Check public link metadata using Apple Link Presentation
+        if: always() && !cancelled() && matrix.ios == 26
+        run: xcrun swift e2e/ios-probe/preview.swift
 
   production:
     needs: [quality, acceptance]

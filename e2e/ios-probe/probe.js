@@ -2,11 +2,15 @@
 (async () => {
   const phase = document.currentScript.dataset.phase;
   const entry = location.hash.slice(1);
-  if (!entry && phase !== "incomplete") return; // A restored tab isn't a new invitation.
+  if (
+    !entry &&
+    (phase !== "incomplete" || location.pathname !== "/grupo/privado")
+  )
+    return; // A restored tab isn't a new invitation.
   const text = (s) => document.body?.innerText.includes(s);
   const el = (s) => document.querySelector(s);
   const wait = async (label, fn) => {
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0; i < 300; i++) {
       if (fn()) return;
       await new Promise((resolve) => setTimeout(resolve, 100));
     }

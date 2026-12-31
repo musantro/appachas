@@ -25,6 +25,7 @@ db = urlsplit(os.environ["DATABASE_URL"])
 assert (db.hostname, db.port, db.path) == ("127.0.0.1", 54322, "/appachas")
 assert os.environ["APP_ENV"] == "test" and os.environ["COOKIE_SECURE"] == "true"
 done = threading.Event()
+ready = threading.Event()
 lock = threading.Lock()
 result = {}
 api_events = []
@@ -117,6 +118,11 @@ class Local(BaseHTTPRequestHandler):
         n = int(self.headers.get("content-length", 0))
         assert 0 <= n <= 65536
         body = self.rfile.read(n)
+        if path == "/qa/ready":
+            assert host == EXTERNAL and self.command == "GET"
+            self.send(200, "<html><title>Local test</title></html>", "text/html")
+            ready.set()
+            return
         if path.startswith("/qa/go/"):
             assert host == EXTERNAL and "cookie" not in self.headers
             dest = "/grupo/entrar#" + obj["member_token"]
@@ -238,8 +244,32 @@ class Local(BaseHTTPRequestHandler):
 
 def sim(*args):
     return subprocess.check_output(
-        ["xcrun", "simctl", *args], text=True, timeout=140
+        ["xcrun", "simctl", *args], text=True, timeout=250
     ).strip()
+
+
+def open_safari(url):
+    try:
+        sim("openurl", device, url)
+    except subprocess.CalledProcessError as e:
+        if e.returncode != 60:
+            raise
+        # The URL may still arrive while SpringBoard finishes launching Safari.
+        print(
+            "Simulator launch timed out; waiting for the local HTTPS response",
+            flush=True,
+        )
+
+
+def warmup():
+    ready.clear()
+    for attempt in range(3):
+        print("Waiting for Safari", attempt + 1, flush=True)
+        open_safari(EXTERNAL + "/qa/ready")
+        if ready.wait(timeout=45):
+            print("Safari served the local readiness page", flush=True)
+            return
+    raise TimeoutError("Safari did not open the local readiness page")
 
 
 def open_step(name):
@@ -249,8 +279,8 @@ def open_step(name):
     result.clear()
     api_events.clear()
     print("Starting", name, flush=True)
-    sim("openurl", device, EXTERNAL + "/qa/go/" + name)
-    assert done.wait(timeout=55) and not failed and result
+    open_safari(EXTERNAL + "/qa/go/" + name)
+    assert done.wait(timeout=90) and not failed and result
     safe = {
         k: result.get(k)
         for k in ("safari", "share", "secure", "width", "height", "version", "result")
@@ -277,12 +307,16 @@ def suite():
     open_step("reopen")
     open_step("old")
     open_step("role")
+    open_step("incomplete")
+    print("Rebooting test simulator", flush=True)
     sim("shutdown", device)
-    sim("bootstatus", device, "-b")
+    sim("boot", device)
+    sim("bootstatus", device)
+    warmup()
     open_step("reboot")
     release()
     open_step("revoked")
-    open_step("incomplete")
+    assert ("session", 403, True) in api_events
     open_step("creator")
 
 
