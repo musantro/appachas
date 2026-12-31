@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { Info, RefreshCw } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { Avatar, Feedback, Field, PageHeading } from "../../components/common";
 import { Button } from "../../components/ui/button";
 import { ApiError, api, type Group, type Metadata } from "../../lib/api";
@@ -21,6 +21,7 @@ export function ClaimIdentity({
   onRefresh: () => Promise<unknown>;
   onClaimed: (group: Group) => void;
 }) {
+  const memberList = useRef<HTMLFieldSetElement>(null);
   const [memberId, setMemberId] = useState("");
   const [alias, setAlias] = useState("");
   const claim = useMutation({
@@ -81,7 +82,42 @@ export function ClaimIdentity({
             al grupo, pero no verifica quién eres.
           </p>
         </div>
-        <fieldset>
+        {group.members.some(
+          (member) => member.claimed && !member.is_creator,
+        ) && (
+          <details className="recovery" open={available.length === 0}>
+            <summary>
+              {available.length === 0
+                ? "Todas las identidades están ocupadas"
+                : "¿Tu nombre está ocupado?"}
+            </summary>
+            <p>
+              Prueba en el navegador donde entraste. Cambiar de dispositivo o
+              borrar las cookies no libera tu nombre.
+            </p>
+            <p>
+              Si has perdido el acceso, pide al creador que elija{" "}
+              <strong>Liberar identidad</strong> en Opciones. Después actualiza
+              la lista y vuelve a elegir tu nombre.
+            </p>
+            <Button
+              type="button"
+              variant={available.length ? "outline" : "default"}
+              disabled={refreshing || claim.isPending}
+              onClick={() => {
+                claim.reset();
+                setMemberId("");
+                setAlias("");
+                memberList.current?.focus();
+                void onRefresh();
+              }}
+            >
+              <RefreshCw size={17} aria-hidden="true" />
+              {refreshing ? "Actualizando…" : "Actualizar integrantes"}
+            </Button>
+          </details>
+        )}
+        <fieldset ref={memberList} tabIndex={-1} aria-busy={refreshing}>
           <legend>Integrantes del grupo</legend>
           <div className="member-selector">
             {group.members.map((member) => (
@@ -131,40 +167,6 @@ export function ClaimIdentity({
                 : "Confirmar identidad"}
             </Button>
           </>
-        )}
-        {group.members.some(
-          (member) => member.claimed && !member.is_creator,
-        ) && (
-          <details className="recovery" open={available.length === 0}>
-            <summary>
-              {available.length === 0
-                ? "Todas las identidades están ocupadas"
-                : "¿Tu nombre está ocupado?"}
-            </summary>
-            <p>
-              Prueba en el navegador donde entraste. Cambiar de dispositivo o
-              borrar las cookies no libera tu nombre.
-            </p>
-            <p>
-              Si has perdido el acceso, pide al creador que elija{" "}
-              <strong>Liberar identidad</strong> en Opciones. Después actualiza
-              la lista y vuelve a elegir tu nombre.
-            </p>
-            <Button
-              type="button"
-              variant={available.length ? "outline" : "default"}
-              disabled={refreshing || claim.isPending}
-              onClick={() => {
-                claim.reset();
-                setMemberId("");
-                setAlias("");
-                void onRefresh();
-              }}
-            >
-              <RefreshCw size={17} aria-hidden="true" />
-              {refreshing ? "Actualizando…" : "Actualizar integrantes"}
-            </Button>
-          </details>
         )}
       </form>
     </div>
