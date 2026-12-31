@@ -18,7 +18,7 @@ import {
   rememberEntryToken,
 } from "../../lib/access";
 import { ApiError, api, type Group } from "../../lib/api";
-import { groupPath, groupScreen } from "../../lib/format";
+import { entryPaths, groupPath, groupScreen } from "../../lib/format";
 import { tokenPattern } from "../migration/migration";
 import { ClaimIdentity } from "./ClaimIdentity";
 
@@ -34,19 +34,27 @@ export function useGroup() {
 
 export const groupKey = (groupId: string) => ["group", groupId] as const;
 
-export function GroupUnavailable() {
+export function GroupUnavailable({
+  incompleteLinkHint,
+}: {
+  incompleteLinkHint?: string;
+}) {
   return (
     <section className="card narrow-page empty-state">
       <div className="empty-icon">
         <ArrowLeft size={28} aria-hidden="true" />
       </div>
-      <h1>Grupo no disponible</h1>
+      <h1>
+        {incompleteLinkHint ? "Falta parte del enlace" : "Grupo no disponible"}
+      </h1>
       <p>
-        El enlace no es válido o el grupo ya se ha cerrado o eliminado.
-        Comprueba el enlace con la persona que lo compartió.
+        {incompleteLinkHint ??
+          "El enlace no es válido o el grupo ya se ha cerrado o eliminado. Comprueba el enlace con la persona que lo compartió."}
       </p>
       <Button asChild>
-        <Link to="/">Crear un nuevo grupo</Link>
+        <Link to="/">
+          {incompleteLinkHint ? "Volver al inicio" : "Crear un nuevo grupo"}
+        </Link>
       </Button>
     </section>
   );
@@ -94,7 +102,17 @@ export function GroupBoundary({ children }: { children: ReactNode }) {
     return <GroupEntry key={entryToken} token={entryToken} />;
   }
   const groupId = new URLSearchParams(location.search).get("group");
-  if (!groupId) return <GroupUnavailable />;
+  if (!groupId) {
+    if (location.pathname === entryPaths.member)
+      return (
+        <GroupUnavailable incompleteLinkHint="Abre la invitación completa, incluida la parte que empieza por #. Si ya elegiste tu nombre, usa el mismo navegador." />
+      );
+    if (location.pathname === entryPaths.creator)
+      return (
+        <GroupUnavailable incompleteLinkHint="Abre el enlace privado completo que guardaste al crear el grupo. No lo compartas con nadie." />
+      );
+    return <GroupUnavailable />;
+  }
   const pending = pendingEntry(groupId);
   if (pending) return <GroupEntry key={pending} token={pending} />;
   return (

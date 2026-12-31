@@ -54,6 +54,11 @@ servidor determina el tipo de enlace que se puede volver a mostrar. También
 se admite `/g#…` y las pantallas antiguas permitidas. El cliente retira el
 fragmento del historial antes del canje y conserva el secreto solo en memoria.
 
+Si una aplicación abre solo la ruta de entrada y falta el fragmento, se
+explica cómo volver al enlace completo sin consultar ningún grupo. En la
+ruta privada se recuerda que ese enlace no debe compartirse. Una credencial
+presente pero inválida mantiene la misma respuesta que un grupo cerrado.
+
 La vista previa de un bot usa el mismo HTML y la misma imagen pública de
 Appachas en todas las entradas. El texto enviado voluntariamente al chat sí
 incluye el nombre y las fechas. Web Share recibe el enlace de integrantes en
