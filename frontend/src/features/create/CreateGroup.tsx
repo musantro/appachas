@@ -1,22 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowRight,
-  CalendarDays,
-  Check,
-  CircleHelp,
-  Link2,
-  Plus,
-  ReceiptText,
-  Users,
-  X,
-} from "lucide-react";
+import { ArrowRight, CalendarDays, Plus, Users, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Feedback, Field } from "../../components/common";
+import { Avatar, Feedback, Field } from "../../components/common";
 import { Button } from "../../components/ui/button";
 import { rememberEntryLinks } from "../../lib/access";
 import { api } from "../../lib/api";
-import { entryPath, groupPath, localDate } from "../../lib/format";
+import { entryUrl, groupPath, localDate } from "../../lib/format";
 import { groupKey } from "../groups/GroupContext";
 
 export function CreateGroup() {
@@ -35,8 +25,8 @@ export function CreateGroup() {
     mutationFn: api.createGroup,
     onSuccess: (result) => {
       rememberEntryLinks(result.group.id, {
-        memberUrl: `${window.location.origin}${entryPath(result.member_token)}`,
-        creatorUrl: `${window.location.origin}${entryPath(result.creator_token)}`,
+        memberUrl: entryUrl(result.member_token, "member"),
+        creatorUrl: entryUrl(result.creator_token, "creator"),
       });
       queryClient.setQueryData(groupKey(result.group.id), result.group);
       navigate(groupPath(result.group.id, "/share"));
@@ -94,64 +84,38 @@ export function CreateGroup() {
   return (
     <div className="create-layout">
       <section className="intro">
-        <span className="badge">
-          <Check size={14} aria-hidden="true" /> Sin registro. Sin
-          complicaciones.
-        </span>
         <h1>
-          Buenos planes.
-          <br />
-          <span>Cuentas claras.</span>
+          Cuentas claras, <span>a pachas.</span>
         </h1>
         <p className="intro-description">
-          El viaje, la cena, ese regalo entre todos. Compartid los gastos y
-          disfrutad del plan.
+          Crea un grupo, comparte el enlace y apuntad los gastos. Veréis quién
+          paga a quién, sin registro.
         </p>
-        <ol className="intro-steps">
-          <li className="intro-step">
-            <span className="step-icon">
-              <Users size={22} aria-hidden="true" />
-            </span>
-            <div>
-              <h3>Un grupo para vuestro plan</h3>
-              <p>Solo un nombre, las fechas y quiénes vais.</p>
-            </div>
-          </li>
-          <li className="intro-step">
-            <span className="step-icon">
-              <Link2 size={22} aria-hidden="true" />
-            </span>
-            <div>
-              <h3>Un enlace para compartir</h3>
-              <p>Cada persona elige quién es y se une.</p>
-            </div>
-          </li>
-          <li className="intro-step">
-            <span className="step-icon">
-              <ReceiptText size={22} aria-hidden="true" />
-            </span>
-            <div>
-              <h3>Todo cuadra, hasta el último céntimo</h3>
-              <p>Apuntad los gastos. Appachas hace las cuentas.</p>
-            </div>
-          </li>
-        </ol>
-        <div className="info-inline">
-          <CircleHelp size={18} aria-hidden="true" />
-          <p>
-            Sin cuentas ni instalaciones. Solo cookies necesarias para recordar
-            tu identidad.
-          </p>
+        <div className="example-split">
+          <h2>Una cena entre tres</h2>
+          <div className="example-total">
+            <span>Lucía pagó</span>
+            <strong className="amount-total">36,00 €</strong>
+          </div>
+          <p>Os tocan 12,00 € por persona.</p>
+          <ul aria-label="Ejemplo de liquidación">
+            {["Dani", "Pau"].map((name) => (
+              <li key={name}>
+                <Avatar alias={name} small />
+                <span>{name} paga a Lucía</span>
+                <strong className="amount">12,00 €</strong>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
       <section className="card create-card" aria-labelledby="create-title">
-        <h2 id="create-title">Empecemos el plan</h2>
-        <p className="muted">Crea vuestro grupo en un momento.</p>
+        <h2 id="create-title">Nuevo grupo</h2>
         <form className="stack" onSubmit={submit} noValidate>
           <Field
             id="group-name"
             label="Nombre del grupo"
-            hint="Máximo 20 caracteres."
+            hint={[...name].length > 15 ? "Máximo 20 caracteres." : undefined}
             error={validation["group-name"]}
           >
             <input
@@ -193,7 +157,6 @@ export function CreateGroup() {
               />
             </Field>
           </div>
-          <div className="section-divider" />
           <fieldset className="stack-small">
             <legend>
               <Users size={16} aria-hidden="true" className="inline mr-2" />{" "}
@@ -204,7 +167,11 @@ export function CreateGroup() {
                 <Field
                   id={`member-${member.key}`}
                   label={`Integrante ${index + 1}`}
-                  hint="Máximo 20 caracteres."
+                  hint={
+                    [...member.alias].length > 15
+                      ? "Máximo 20 caracteres."
+                      : undefined
+                  }
                   error={validation[`member-${member.key}`]}
                 >
                   <input
@@ -252,7 +219,7 @@ export function CreateGroup() {
             {members.length < 50 && (
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 onClick={() =>
                   setMembers([
                     ...members,
@@ -281,13 +248,6 @@ export function CreateGroup() {
               ))}
             </select>
           </Field>
-          <div className="info-inline">
-            <CalendarDays size={18} aria-hidden="true" />
-            <p>
-              Los datos se eliminan automáticamente después del viaje. También
-              podrás cerrar el grupo cuando acabéis.
-            </p>
-          </div>
           <Feedback error={create.error} />
           <Button
             type="submit"
@@ -297,9 +257,13 @@ export function CreateGroup() {
             {create.isPending ? "Creando el grupo…" : "Crear grupo"}
             <ArrowRight size={16} aria-hidden="true" />
           </Button>
-          <p className="fine-print">
-            Gratis, de código abierto y sin publicidad.
-          </p>
+          <div className="info-inline">
+            <CalendarDays size={18} aria-hidden="true" />
+            <p>
+              Los datos caducan después del plan. Podrás guardar el resumen
+              antes de cerrar.
+            </p>
+          </div>
         </form>
       </section>
     </div>

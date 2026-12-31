@@ -15,7 +15,7 @@ export function SharePage() {
   const [busy, setBusy] = useState(false);
   const [feedbackTarget, setFeedbackTarget] = useState("member");
   const { creatorUrl, memberUrl } = entryLinks(groupId);
-  const text = `${group.name} · ${dateRange(group.start_date, group.end_date)}\nVamos a llevar las cuentas en Appachas. Abre el enlace y elige tu nombre para entrar al grupo:\n${memberUrl ?? ""}`;
+  const text = `${group.name} · ${dateRange(group.start_date, group.end_date)}\nAbre la invitación de Appachas y elige tu nombre. Comprueba que el dominio sea exactamente appachas.es.\nAppachas nunca pide contraseñas, tarjetas, códigos SMS ni transferencias.`;
   async function perform(
     action: "share" | "copy-member" | "copy-creator" | "download",
   ) {
@@ -31,8 +31,8 @@ export function SharePage() {
         setMessage(
           "Descarga iniciada. Comprueba que tienes appachas-acceso-privado.txt en tus descargas y guárdalo en un lugar privado.",
         );
-      } else if (action === "share") {
-        const result = await shareText(text);
+      } else if (action === "share" && memberUrl) {
+        const result = await shareText(text, memberUrl);
         if (result === "copied")
           setMessage(
             "El texto y el enlace se han copiado. Pégalos en vuestro chat.",
@@ -64,19 +64,18 @@ export function SharePage() {
         <Check size={28} aria-hidden="true" />
       </div>
       <PageHeading
-        title="El plan ya tiene grupo"
+        title="Enlaces del grupo"
         description={`${group.name} · ${dateRange(group.start_date, group.end_date)}`}
       />
       <div className="stack">
         {(memberUrl || creatorUrl) && (
           <p className="notice">
-            Antes de recargar o cerrar:{" "}
             {memberUrl && creatorUrl
-              ? "comparte la invitación y descarga tu acceso privado."
+              ? "Comparte la invitación y descarga tu acceso privado antes de salir."
               : creatorUrl
-                ? "descarga tu acceso privado."
-                : "comparte o guarda la invitación."}{" "}
-            Los enlaces no se podrán mostrar de nuevo aquí.
+                ? "Descarga tu acceso privado antes de salir."
+                : "Comparte o guarda la invitación antes de salir."}{" "}
+            Al recargar se ocultarán los enlaces.
           </p>
         )}
         <section className="card stack">
@@ -92,8 +91,11 @@ export function SharePage() {
           {memberUrl ? (
             <>
               <Field id="member-link" label="Enlace de integrantes">
-                <input
+                <textarea
                   id="member-link"
+                  className="link-display"
+                  rows={3}
+                  spellCheck={false}
                   readOnly
                   value={memberUrl}
                   onFocus={(event) => event.target.select()}
@@ -141,7 +143,7 @@ export function SharePage() {
               <span className="badge badge-neutral">Privado</span>
             </div>
             <p className="notice">
-              No lo compartas: permite administrar y cerrar el grupo.{" "}
+              No lo compartas. Permite administrar y cerrar el grupo.{" "}
               {creatorUrl
                 ? "Descarga el archivo y consérvalo en un lugar privado."
                 : "Conserva tu copia en un lugar privado."}{" "}
@@ -150,7 +152,7 @@ export function SharePage() {
             {creatorUrl ? (
               <>
                 <Button
-                  variant="outline"
+                  variant={memberUrl ? "outline" : "default"}
                   disabled={busy}
                   onClick={() => void perform("download")}
                 >
@@ -161,8 +163,11 @@ export function SharePage() {
                   <Feedback success={message} error={error} />
                 )}
                 <Field id="creator-link" label="Enlace de creador">
-                  <input
+                  <textarea
                     id="creator-link"
+                    rows={3}
+                    className="link-display"
+                    spellCheck={false}
                     readOnly
                     value={creatorUrl}
                     onFocus={(event) => event.target.select()}
@@ -187,7 +192,11 @@ export function SharePage() {
             )}
           </section>
         )}
-        <Button asChild variant="outline" className="full-width">
+        <Button
+          asChild
+          variant={memberUrl || creatorUrl ? "outline" : "default"}
+          className="full-width"
+        >
           <Link to={groupPath(groupId)}>
             Ir al grupo
             <ArrowRight size={17} aria-hidden="true" />

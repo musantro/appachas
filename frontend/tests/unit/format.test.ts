@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  entryPath,
+  entryUrl,
   equalAmounts,
   groupPath,
   parseAmount,
@@ -54,15 +54,24 @@ describe("amount inputs", () => {
     // Assert / Then
     expect(fields).toEqual({ first: "0,34", second: "0,33", third: "0,33" });
   });
-  it("keeps the secret out of the route path and query string", () => {
-    // Arrange / Given
-    const token = "test-link-token";
-    // Act / When
-    const url = new URL(entryPath(token, "/options"), "https://example.test");
-    // Assert / Then
-    expect(url.pathname).toBe("/g/options");
-    expect(url.search).toBe("");
-    expect(url.hash).toBe(`#${token}`);
+  it.each([
+    "https://appachas.es",
+    "https://www.appachas.es",
+    "https://appachas.vercel.app",
+    "https://appachas.es.example",
+    "https://preview.example",
+    "http://localhost.example:4173",
+  ])("pins both invitations from %s to the canonical domain", (origin) => {
+    for (const role of ["creator", "member"] as const) {
+      const token = "t".repeat(43);
+      const url = new URL(entryUrl(token, role, origin));
+      expect(url.origin).toBe("https://appachas.es");
+      expect(url.pathname).toBe(
+        role === "member" ? "/grupo/entrar" : "/grupo/privado",
+      );
+      expect(url.search).toBe("");
+      expect(url.hash).toBe(`#${token}`);
+    }
   });
   it("navigates authenticated group pages using a non-secret reference", () => {
     // Arrange / Given

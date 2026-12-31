@@ -29,12 +29,45 @@ La base de datos guarda únicamente el hash de ese identificador.
   navegación mediante reemplazo de historial. El backend nunca lo devuelve en
   el cuerpo de una respuesta de sesión.
 
+### Dirección de las invitaciones
+
+Las rutas de entrada son `https://appachas.es/grupo/entrar#…` y
+`https://appachas.es/grupo/privado#…`. «Privado» anticipa que el enlace debe
+guardarse sin anunciar una operación administrativa. El servidor genera ambas
+URL desde el dominio fijo. Una vista previa no puede crear grupos en producción.
+El navegador usa la misma regla. La excepción de desarrollo se limita a
+servidores locales explícitos. `www` redirige a la misma ruta en el dominio
+principal y el dominio anterior conserva el puente de migración.
+
+| Alternativa considerada | Consecuencia |
+| --- | --- |
+| Nombre en la ruta | Aparece en la petición, cachés y registros. Un nombre puede identificar a alguien. |
+| Descriptor junto al token en el fragmento | Evita la petición inicial, pero el nombre sigue circulando en el chat y complica la lectura de enlaces antiguos. |
+| Alias aleatorio | Permite comparar palabras, aunque añade un identificador y posibles colisiones. |
+| Dos rutas fijas | Comunican la finalidad sin nombres, fechas ni identificadores en la ruta. |
+
+Se eligen las rutas fijas en ASCII. No se crean slugs, palabras reservadas,
+normalizaciones Unicode ni colisiones. Renombrar el grupo no cambia el acceso.
+Se conserva el token generado con 32 bytes aleatorios. Editar el camino nunca
+cambia los permisos. Solo el resultado de la comprobación del token en el
+servidor determina el tipo de enlace que se puede volver a mostrar. También
+se admite `/g#…` y las pantallas antiguas permitidas. El cliente retira el
+fragmento del historial antes del canje y conserva el secreto solo en memoria.
+
+La vista previa de un bot usa el mismo HTML y la misma imagen pública de
+Appachas en todas las entradas. El texto enviado voluntariamente al chat sí
+incluye el nombre y las fechas. Web Share recibe el enlace de integrantes en
+`url`, o en una línea aparte si el dispositivo solo admite texto. El acceso
+privado se descarga o se copia por separado. La advertencia pide comprobar
+el dominio exacto y recuerda que Appachas nunca solicita datos de pago ni códigos.
+
 ## Cookie de sesión
 
 La cookie de sesión:
 
 - es `HttpOnly`, `Secure` en producción y `SameSite=Strict`;
-- se limita al mismo origen de la aplicación;
+- se limita al host que la emitió, sin atributo `Domain`, con `Path=/api`
+  y una duración máxima de 366 días;
 - no contiene información legible por el frontend;
 - se invalida al cerrar o caducar el grupo y al liberar/cambiar la identidad
   cuando corresponda;
@@ -45,6 +78,35 @@ La cookie de sesión:
 El almacenamiento local puede conservar únicamente la referencia de UX
 necesaria para recordar el grupo y la identidad elegida. No debe guardar el
 token del enlace ni la credencial de sesión.
+
+### Recuperación y dispositivos
+
+Se mantiene la recuperación conservadora. Cada identidad de integrante
+admite una sesión activa. Cambiar de identidad o liberarla revoca la anterior.
+La persona creadora puede abrir su enlace privado en varios dispositivos.
+Ni el enlace común ni el tiempo transcurrido prueban quién controla un nombre.
+Por eso el servidor mantiene la reserva cuando se borra una cookie.
+
+Ante `identity_required`, el servidor solo distingue entre la ausencia de cookie
+y una cookie que ya no acredita una sesión. El cliente no puede determinar la
+causa exacta. Hay que volver al navegador original o pedir al creador que use
+«Liberar identidad» en Opciones. Después se puede actualizar la lista de
+integrantes desde la misma invitación. El enlace común nunca recupera una
+identidad ocupada por sí solo.
+
+`e2e/tests/session-recovery.spec.ts` usa perfiles persistentes aislados de WebKit
+y Chromium. Comprueba reapertura, eliminación de cookies, liberación y revocación.
+El puerto de WebKit para Windows puede indicar `None` aun con una cabecera
+`SameSite=Strict`. Se comprueba la cabecera recibida y la API rechaza peticiones
+de grupo con `Sec-Fetch-Site: cross-site`.
+
+Queda por comprobar la persistencia temporal en iPhone físico. Repetir en
+Safari normal y privado, en el navegador de la app de mensajería y en la
+pantalla de inicio. Probar reapertura inmediata, a 24 horas y tras varios días
+en el dominio principal, www y el puente anterior. Registrar solo versión,
+host, estado HTTP y presencia y atributos de la cookie. Nunca guardar su valor
+ni las URLs completas. Revisar también la tarjeta genérica en WhatsApp,
+Telegram e iMessage sin enviar enlaces reales de usuarios.
 
 ## Flujo de canje
 
@@ -64,27 +126,30 @@ identidad.
 
 ## API de acceso
 
-El token aparece únicamente en las rutas de entrada:
+El token solo se envía en el encabezado Authorization de tipo Bearer durante el canje.
 
 ```text
-GET  /api/groups/{member-token}/metadata
-POST /api/groups/{member-token}/claims
-POST /api/groups/{creator-token}/session
+GET  /api/group/metadata
+POST /api/group/claims
+POST /api/group/session
 ```
 
-Después del canje, las rutas usan la sesión autenticada:
+Después del canje, las rutas usan la cookie y la referencia de grupo en
+`X-Appachas-Group`.
 
 ```text
-GET    /api/groups/session
-POST   /api/groups/session/movements
-PUT    /api/groups/session/movements/{id}
-DELETE /api/groups/session/movements/{id}
-GET    /api/groups/session/settlement
-PUT    /api/groups/session/group
-POST   /api/groups/session/members
-PUT    /api/groups/session/members/{id}
-DELETE /api/groups/session/members/{id}
-DELETE /api/groups/session/group
+GET    /api/group
+POST   /api/group/claims
+POST   /api/group/movements
+PUT    /api/group/movements/{id}
+DELETE /api/group/movements/{id}
+GET    /api/group/settlement
+PUT    /api/group
+POST   /api/group/members
+PUT    /api/group/members/{id}
+POST   /api/group/members/{id}/release
+DELETE /api/group/members/{id}
+DELETE /api/group
 ```
 
 Los endpoints de administración comprueban en la sesión que el actor es el

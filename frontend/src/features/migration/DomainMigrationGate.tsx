@@ -9,7 +9,12 @@ import {
   rememberPendingEntry,
 } from "../../lib/access";
 import { ApiError, api } from "../../lib/api";
-import { groupPath } from "../../lib/format";
+import {
+  canonicalOrigin,
+  groupPath,
+  localBuild,
+  localOrigin,
+} from "../../lib/format";
 import { GroupUnavailable, groupKey } from "../groups/GroupContext";
 import {
   type MigrationOrigins,
@@ -22,9 +27,11 @@ import {
 } from "./migration";
 
 const configuredOrigins = migrationOrigins(
-  import.meta.env.VITE_MIGRATION_SOURCE_ORIGIN || "https://appachas.vercel.app",
-  import.meta.env.VITE_MIGRATION_TARGET_ORIGIN || "https://appachas.es",
-  import.meta.env.DEV || import.meta.env.MODE === "migration-test",
+  (localBuild && import.meta.env.VITE_MIGRATION_SOURCE_ORIGIN) ||
+    "https://appachas.vercel.app",
+  (localBuild && import.meta.env.VITE_MIGRATION_TARGET_ORIGIN) ||
+    canonicalOrigin,
+  localBuild,
 );
 
 export type MigrationBrowser = {
@@ -47,6 +54,13 @@ export function DomainMigrationGate({
   browser?: MigrationBrowser;
 }) {
   const location = useLocation();
+  if (
+    !localOrigin(browser.origin) &&
+    browser.origin !== origins?.target &&
+    browser.origin !== origins?.source
+  ) {
+    return <OtherHost browser={browser} />;
+  }
   const route = migrationRoute(
     { ...location, origin: browser.origin },
     origins,
@@ -59,6 +73,43 @@ export function DomainMigrationGate({
       origins={origins}
       browser={browser}
     />
+  );
+}
+
+function OtherHost({ browser }: { browser: MigrationBrowser }) {
+  const location = useLocation();
+  const started = useRef(false);
+  useLayoutEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    browser.replaceHistory("/");
+    // www normally redirects at the edge. If it serves the SPA instead, only
+    // forward a validated entry or group route to our fixed HTTPS domain.
+    if (browser.origin !== "https://www.appachas.es") return;
+    const route = migrationRoute(
+      { ...location, origin: browser.origin },
+      {
+        source: browser.origin,
+        target: canonicalOrigin,
+      },
+    );
+    if (route.kind === "redirect") browser.leave(canonicalOrigin + route.path);
+    if (route.kind === "migrate" && route.step.phase === "source")
+      browser.leave(
+        canonicalOrigin + location.pathname + location.search + location.hash,
+      );
+  }, [browser, location]);
+  return (
+    <section className="card narrow-page stack">
+      <h1>Abre Appachas en su dominio oficial</h1>
+      <p>
+        Para crear un grupo o abrir una invitación, comprueba que la dirección
+        sea exactamente appachas.es.
+      </p>
+      <Button asChild>
+        <a href={canonicalOrigin}>Ir a appachas.es</a>
+      </Button>
+    </section>
   );
 }
 

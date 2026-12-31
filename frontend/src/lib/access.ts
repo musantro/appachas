@@ -1,4 +1,4 @@
-import { entryPath } from "./format";
+import { entryUrl } from "./format";
 
 export type EntryLinks = { memberUrl?: string; creatorUrl?: string };
 
@@ -28,7 +28,7 @@ export function rememberEntryToken(
   token: string,
   role: "creator" | "member",
 ): void {
-  const url = `${window.location.origin}${entryPath(token)}`;
+  const url = entryUrl(token, role);
   rememberEntryLinks(
     groupId,
     role === "creator" ? { creatorUrl: url } : { memberUrl: url },

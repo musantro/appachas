@@ -66,6 +66,7 @@ def group_response(group, member_id: str, creator: bool, clock) -> GroupResponse
     settlement = SettlementResponse.model_validate(calculate(group))
     return GroupResponse(
         **metadata.model_dump(),
+        expires_on=group.expires_on(),
         role="creator" if creator else "member",
         my_member_id=member_id,
         movements=[MovementResponse.from_movement(m) for m in group.movements],
@@ -127,12 +128,12 @@ def create_group(
         return rate_limited("create")
     result = operation.handle(CreateGroup(**body.model_dump()))
     set_session_cookie(response, request, result.group.id, result.session_token)
-    origin = str(request.base_url).rstrip("/")
+    origin = request.state.entry_origin
     return CreateGroupResponse(
         creator_token=result.creator_token,
         member_token=result.member_token,
-        creator_url=f"{origin}/g#{result.creator_token}",
-        member_url=f"{origin}/g#{result.member_token}",
+        creator_url=f"{origin}/grupo/privado#{result.creator_token}",
+        member_url=f"{origin}/grupo/entrar#{result.member_token}",
         group=group_response(result.group, result.group.creator_member_id, True, operation.clock),
     )
 

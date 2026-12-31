@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
 } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -17,7 +18,8 @@ import {
   rememberEntryToken,
 } from "../../lib/access";
 import { ApiError, api, type Group } from "../../lib/api";
-import { groupPath } from "../../lib/format";
+import { groupPath, groupScreen } from "../../lib/format";
+import { tokenPattern } from "../migration/migration";
 import { ClaimIdentity } from "./ClaimIdentity";
 
 const GroupContext = createContext<{ groupId: string; group: Group } | null>(
@@ -50,14 +52,23 @@ export function GroupUnavailable() {
   );
 }
 
-function SessionRequired() {
+function SessionRequired({ inactive }: { inactive: boolean }) {
   return (
     <section className="card narrow-page empty-state">
-      <h1>Vuelve a abrir el enlace del grupo</h1>
+      <h1>
+        {inactive
+          ? "Esta sesión ya no es válida"
+          : "No hay sesión en este navegador"}
+      </h1>
       <p>
-        Este navegador ya no tiene una identidad activa. Abre el enlace de
-        integrantes que compartisteis; si tu identidad está ocupada, pide al
-        creador que la libere. Si eres el creador, usa tu enlace privado.
+        {inactive
+          ? "Puede que el creador haya liberado tu identidad o que la hayas cambiado en otra pestaña."
+          : "Prueba en el navegador donde elegiste tu nombre. Si borraste las cookies o usaste una ventana privada, tu nombre puede seguir ocupado."}
+      </p>
+      <p>
+        Vuelve a abrir la invitación original. Si tu nombre sigue ocupado, pide
+        al creador que lo libere en Opciones. Si creaste el grupo, usa tu enlace
+        privado.
       </p>
       <Button asChild variant="outline">
         <Link to="/">Volver al inicio</Link>
@@ -68,13 +79,20 @@ function SessionRequired() {
 
 export function GroupBoundary({ children }: { children: ReactNode }) {
   const location = useLocation();
+  useLayoutEffect(() => {
+    // Keep the entry fragment only in the mounted route during exchange.
+    if (location.hash) window.history.replaceState(null, "", "/g");
+  }, [location.hash]);
   let entryToken = "";
   try {
     entryToken = decodeURIComponent(location.hash.slice(1));
   } catch {
     return <GroupUnavailable />;
   }
-  if (entryToken) return <GroupEntry key={entryToken} token={entryToken} />;
+  if (entryToken) {
+    if (!tokenPattern.test(entryToken)) return <GroupUnavailable />;
+    return <GroupEntry key={entryToken} token={entryToken} />;
+  }
   const groupId = new URLSearchParams(location.search).get("group");
   if (!groupId) return <GroupUnavailable />;
   const pending = pendingEntry(groupId);
@@ -101,7 +119,7 @@ function GroupEntry({ token }: { token: string }) {
     if (metadata.data?.access_role)
       rememberEntryToken(group.id, token, metadata.data.access_role);
     queryClient.setQueryData(groupKey(group.id), group);
-    navigate(groupPath(group.id, location.pathname.slice(2)), {
+    navigate(groupPath(group.id, groupScreen(location.pathname).slice(2)), {
       replace: true,
       state: null,
     });
@@ -115,6 +133,7 @@ function GroupEntry({ token }: { token: string }) {
   useEffect(() => {
     if (metadata.data && !started.current) {
       started.current = true;
+      window.history.replaceState(null, "", groupPath(metadata.data.id));
       start(metadata.data.id);
     }
   }, [metadata.data, start]);
@@ -138,6 +157,8 @@ function GroupEntry({ token }: { token: string }) {
       <ClaimIdentity
         token={token}
         metadata={metadata.data}
+        inactive={session.error.fields.session === "inactive"}
+        refreshing={metadata.isFetching}
         onRefresh={() => metadata.refetch()}
         onClaimed={finishSession}
       />
@@ -175,8 +196,13 @@ function GroupSession({
   });
   if (query.error instanceof ApiError && query.error.status === 404)
     return <GroupUnavailable />;
-  if (query.error instanceof ApiError && query.error.status === 403)
-    return <SessionRequired />;
+  if (
+    query.error instanceof ApiError &&
+    query.error.code === "identity_required"
+  )
+    return (
+      <SessionRequired inactive={query.error.fields.session === "inactive"} />
+    );
   if (query.isPending) return <Loading />;
   if (query.error)
     return (

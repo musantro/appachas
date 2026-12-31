@@ -1,1 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>Appachas</title><rect width="64" height="64" rx="16" fill="#1463D8"/><path d="m15 43 17-26 17 26M23 33h18" fill="none" stroke="white" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Appachas</title>
+  <rect width="64" height="64" rx="16" fill="#1463D8"/>
+  <g fill="#fff">
+    <path d="M14 48 32 15 50 48M21 36H43" stroke="#fff" stroke-width="5.5" stroke-linejoin="round" fill="none"/>
+    <circle cx="32" cy="15" r="6"/>
+    <circle cx="14" cy="48" r="6"/>
+    <circle cx="50" cy="48" r="6"/>
+  </g>
+</svg>

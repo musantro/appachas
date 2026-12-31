@@ -39,9 +39,10 @@ node scripts/smoke-production.mjs https://appachas.vercel.app
 ```
 
 The default smoke checks `appachas.es`, its JavaScript asset, API health, SPA
-routing and unknown-API 404 responses. It also checks that `www` redirects to
-the apex while preserving the path and query string. These checks create no
-groups and do not invoke the expiry endpoint.
+routing, both invitation pages, their public image and unknown-API 404
+responses. It also checks that `www` redirects to the apex while preserving
+each path and any query string. These checks create no groups and do not
+invoke the expiry endpoint.
 
 ## Sessions, shared links and allowed origins
 
@@ -70,14 +71,13 @@ identity still requires the normal entry/recovery flow. After migration, the
 revoked source cookie cannot recreate a subsequently deleted destination
 cookie. An occupied member identity is never automatically reclaimed.
 
-The backend already accepts same-origin requests, including the new domain,
-even with the previous `ALLOWED_ORIGINS` value. No runtime secret change is
-required for activation. The server and frontend default to the fixed HTTPS
-source/target pair above (`MIGRATION_*_ORIGIN` and `VITE_MIGRATION_*_ORIGIN`
-allow an explicitly configured alternative). No new CI credential is needed.
-The provisioning script now sets
-`ALLOWED_ORIGINS=https://appachas.es,https://appachas.vercel.app` for future runs;
-do not rerun full secret provisioning solely to attach a domain.
+Only `https://appachas.es` can create groups in production. The API requires
+same-origin writes and accepts the legacy host for existing sessions and the
+migration bridge. Keep the two fixed entry routes `/grupo/entrar` and
+`/grupo/privado` during rollbacks so already-issued links remain usable.
+Neither `ALLOWED_ORIGINS` nor forwarding headers extend this list.
+The frontend reads the optional migration origin settings only in development
+and in the local test build. No new CI credential is needed.
 
 Do not remove the old hostname or replace it with an unconditional redirect:
 that would bypass authorization for sessions not yet transferred. For a code

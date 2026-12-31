@@ -11,6 +11,8 @@
   "rewrites": [
     { "source": "/", "destination": "/index.html" },
     { "source": "/privacy", "destination": "/index.html" },
+    { "source": "/grupo/entrar", "destination": "/index.html" },
+    { "source": "/grupo/privado", "destination": "/index.html" },
     { "source": "/g/:path*", "destination": "/index.html" }
   ],
   "headers": [

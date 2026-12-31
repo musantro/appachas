@@ -74,7 +74,7 @@ def fake_application(request):
     container = Container()
     pool = FakePool()
     container.pool.override(providers.Object(pool))
-    settings = getattr(request, "param", Settings("unused", "cron", False, (), 2))
+    settings = getattr(request, "param", Settings("unused", "cron", False, (), 2, app_env="test"))
     container.settings.override(providers.Object(settings))
     app = create_app(container)
     yield app, pool
@@ -233,7 +233,7 @@ def test_creation_rate_limit_returns_problem_details(fake_application, monkeypat
         (
             "https://internal.vercel",
             {"Origin": "https://appachas.es", "X-Forwarded-Host": "appachas.es"},
-            200,
+            403,
         ),
         ("https://appachas.es", {"Referer": "https://appachas.es/g"}, 200),
         ("https://appachas.es", {"Origin": "https://unrelated.example"}, 403),
@@ -261,11 +261,50 @@ def test_custom_domain_origin_validation_preserves_legacy_access(
 
 
 @pytest.mark.parametrize("fake_application", [PRODUCTION_SETTINGS], indirect=True)
-@pytest.mark.parametrize("origin", ["https://appachas.es", "https://appachas.vercel.app"])
-def test_group_creation_uses_current_origin_and_host_only_secure_session_cookie(
-    fake_application, origin
+@pytest.mark.parametrize(
+    "host",
+    [
+        "https://www.appachas.es",
+        "https://appachas.vercel.app",
+        "https://preview.example",
+        "https://appachas.es.example",
+        "http://localhost:4173",
+        "http://appachas.es",
+    ],
+)
+def test_only_canonical_production_host_can_create_groups(fake_application, host):
+    app, pool = fake_application
+    with TestClient(app, base_url=host) as client:
+        for origin in (host, "https://appachas.es"):
+            headers = {"Origin": origin, "X-Forwarded-Host": "appachas.es"}
+            response = client.post("/api/groups", json={}, headers=headers)
+            assert response.status_code == 403
+    assert pool.acquired == 0
+
+
+@pytest.mark.parametrize("fake_application", [PRODUCTION_SETTINGS], indirect=True)
+def test_cross_site_group_reads_are_rejected_even_if_browser_sends_a_cookie(fake_application):
+    app, pool = fake_application
+    with TestClient(app, base_url="https://appachas.es") as client:
+        response = client.get(
+            "/api/group",
+            headers={
+                "Sec-Fetch-Site": "cross-site",
+                "Cookie": "appachas_example=example",
+                "X-Appachas-Group": "00000000-0000-4000-8000-000000000001",
+            },
+        )
+    assert response.status_code == 403
+    assert response.json()["code"] == "origin_forbidden"
+    assert pool.acquired == 0
+
+
+@pytest.mark.parametrize("fake_application", [PRODUCTION_SETTINGS], indirect=True)
+def test_group_creation_uses_canonical_origin_and_host_only_secure_session_cookie(
+    fake_application,
 ):
     # Arrange / Given
+    origin = "https://appachas.es"
     app, pool = fake_application
     clock = FrozenClock()
     group = GroupMother.with_members()
@@ -293,8 +332,8 @@ def test_group_creation_uses_current_origin_and_host_only_secure_session_cookie(
     # Assert / Then
     assert response.status_code == 201
     result = response.json()
-    assert result["creator_url"] == f"{origin}/g#{created.creator_token}"
-    assert result["member_url"] == f"{origin}/g#{created.member_token}"
+    assert result["creator_url"] == f"{origin}/grupo/privado#{created.creator_token}"
+    assert result["member_url"] == f"{origin}/grupo/entrar#{created.member_token}"
     cookies = SimpleCookie(response.headers["set-cookie"])
     assert len(cookies) == 1
     cookie = cookies[f"appachas_{group.id}"]
@@ -302,5 +341,6 @@ def test_group_creation_uses_current_origin_and_host_only_secure_session_cookie(
     assert cookie["path"] == "/api"
     assert cookie["secure"]
     assert cookie["httponly"]
+    assert int(cookie["max-age"]) == 366 * 86400
     assert cookie["samesite"] == "strict"
     assert pool.acquired == pool.released == 1

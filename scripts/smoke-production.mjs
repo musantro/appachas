@@ -16,13 +16,25 @@ export async function verifyProduction(url = 'https://appachas.es', request = fe
   if (!route.ok || !route.headers.get('content-type')?.includes('text/html')) throw new Error('Production client routing is unavailable');
   const missing = await get('/api/not-a-route');
   if (missing.status !== 404) throw new Error('Unknown API routes must remain 404');
+  for (const path of ['/grupo/entrar', '/grupo/privado']) {
+    const entry = await get(path);
+    if (!entry.ok || !entry.headers.get('content-type')?.includes('text/html') ||
+        !(await entry.text()).includes('content="https://appachas.es/appachas.png"')) {
+      throw new Error('The static invitation preview is unavailable');
+    }
+  }
+  const image = await get('/appachas.png');
+  if (!image.ok || !image.headers.get('content-type')?.includes('image/png')) {
+    throw new Error('The invitation preview image is unavailable');
+  }
 
   if (origin.origin === 'https://appachas.es') {
     // No real group identifiers or credentials are needed to verify routing.
-    const path = '/g/options?group=domain-smoke';
-    const redirected = await request(new URL(path, 'https://www.appachas.es'), { redirect: 'manual' });
-    if (![307, 308].includes(redirected.status) || redirected.headers.get('location') !== new URL(path, origin).href) {
-      throw new Error('www must redirect to appachas.es, preserving the path and query');
+    for (const path of ['/g/options?group=domain-smoke', '/grupo/entrar', '/grupo/privado']) {
+      const redirected = await request(new URL(path, 'https://www.appachas.es'), { redirect: 'manual' });
+      if (![307, 308].includes(redirected.status) || redirected.headers.get('location') !== new URL(path, origin).href) {
+        throw new Error('www must redirect to appachas.es, preserving the path and query');
+      }
     }
   }
   return origin.origin;

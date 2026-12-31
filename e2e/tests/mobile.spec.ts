@@ -24,7 +24,7 @@ async function captureNativeActions(page: Page) {
     Object.defineProperty(navigator, "share", {
       configurable: true,
       value: async (data: ShareData) => {
-        state.shares.push(data.text ?? "");
+        state.shares.push([data.text, data.url].filter(Boolean).join("\n"));
       },
     });
     Object.defineProperty(navigator, "clipboard", {
@@ -461,6 +461,13 @@ test("mobile creator shares the member link and a second device claims a persist
     })
     .click();
   const shared = await page.evaluate(() => window.acceptanceNative.shares[0]);
+  expect(
+    shared.endsWith(`${groups.origin}/grupo/entrar#${result.member_token}`),
+  ).toBe(true);
+  expect(shared.includes("exactamente appachas.es")).toBe(true);
+  expect(
+    shared.includes("contraseñas, tarjetas, códigos SMS ni transferencias"),
+  ).toBe(true);
   expect(shared.includes(result.member_token)).toBe(true);
   expect(shared.includes(result.creator_token)).toBe(false);
   expect(shared.includes("Escapada a Gijón")).toBe(true);
@@ -487,7 +494,11 @@ test("mobile creator shares the member link and a second device claims a persist
   });
   try {
     const memberPage = await context.newPage();
-    await memberPage.goto(`/g#${result.member_token}`);
+    await memberPage.goto(result.member_url);
+    await expect(
+      memberPage.getByText(/Comprueba que el dominio/),
+    ).toBeVisible();
+    expect(new URL(memberPage.url()).hash.length).toBe(0);
     await expect(
       memberPage.getByText("Escapada a Gijón", { exact: true }),
     ).toBeVisible();
@@ -813,6 +824,51 @@ test("mobile settlement copies and shares only payment lines and closing retains
   await expect(
     page.getByRole("heading", { name: /grupo no disponible/i }),
   ).toBeVisible();
+});
+
+test("the final three days promote the server's deletion date and a reachable CSV", async ({
+  groups,
+  page,
+}) => {
+  test.skip(
+    !["127.0.0.1", "localhost"].includes(new URL(groups.origin).hostname),
+    "Local clock simulation only",
+  );
+  const created = await groups.create();
+  await created.creator.write(
+    "POST",
+    "/movements",
+    expenseInput(created.group),
+  );
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto(created.creatorUrl);
+  const save = page.getByRole("link", { name: /Ver liquidación y guardar/ });
+  await expect(page.getByText(/Eliminación prevista el/)).toBeVisible();
+  await expect(save).toHaveCount(0);
+
+  // Only advance the calendar sent to this page. Keep the real expiry and data.
+  await page.route("**/api/group", async (route) => {
+    const response = await route.fetch();
+    const group = await response.json();
+    const today = new Date(group.expires_on);
+    today.setUTCDate(today.getUTCDate() - 3);
+    await route.fulfill({
+      response,
+      json: { ...group, today: today.toISOString().slice(0, 10) },
+    });
+  });
+  await page.reload();
+  await expect(save).toBeVisible();
+  await accessible(page);
+  await save.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status")).toContainText(/Descarga el resumen/);
+  const download = page.getByRole("button", { name: "Descargar CSV" });
+  await expect(download).toBeInViewport();
+  await accessible(page);
+  const result = page.waitForEvent("download");
+  await download.click();
+  expect((await result).suggestedFilename()).toMatch(/\.csv$/);
 });
 
 test("mobile settlement records one pending payment through the existing contribution flow", async ({
@@ -1205,6 +1261,74 @@ test("keyboard navigation and 200 percent text enlargement preserve the mobile c
     await expect(submit).toBeFocused();
   });
 });
+
+for (const engine of ["chromium", "webkit"] as const) {
+  test(`${engine}: light surfaces, touch targets and primary actions survive system theme changes without web storage`, async ({
+    groups,
+    playwright,
+  }) => {
+    test.skip(
+      !["127.0.0.1", "localhost"].includes(new URL(groups.origin).hostname),
+      "Local testing only",
+    );
+    const created = await groups.create();
+    await created.creator.write(
+      "POST",
+      "/movements",
+      expenseInput(created.group),
+    );
+    const browser = await playwright[engine].launch();
+    try {
+      const context = await browser.newContext({
+        baseURL: groups.origin,
+        colorScheme: "dark",
+        locale: "es-ES",
+      });
+      await context.addInitScript(() => {
+        for (const prop of ["localStorage", "sessionStorage"])
+          Object.defineProperty(window, prop, {
+            get() {
+              throw new DOMException("Blocked", "SecurityError");
+            },
+          });
+      });
+      const page = await context.newPage();
+      const screens = [
+        "/",
+        created.creatorUrl,
+        creatorPath(created, "/movements/new"),
+        creatorPath(created, "/settlement"),
+        creatorPath(created, "/options"),
+        creatorPath(created, "/share"),
+      ];
+      for (const screen of screens) {
+        await page.goto(screen);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        for (const [width, scheme] of [
+          [320, "dark"],
+          [390, "light"],
+          [768, "light"],
+          [1280, "dark"],
+        ] as const) {
+          await page.setViewportSize({ width, height: 844 });
+          await page.emulateMedia({ colorScheme: scheme });
+          await expect(page.locator("html")).toHaveCSS(
+            "background-color",
+            "rgb(247, 249, 252)",
+          );
+          await expect(
+            page.locator("main .button-primary:visible"),
+          ).toHaveCount(1);
+          await noHorizontalOverflow(page);
+          await touchTargets(page);
+        }
+      }
+    } finally {
+      await browser.close();
+    }
+  });
+}
 
 test("invalid links render the generic unavailable screen", async ({
   page,

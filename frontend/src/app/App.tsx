@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { ArrowUpRight, Code2, Cookie, Heart, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, Code2, Cookie } from "lucide-react";
 import { Component, type ErrorInfo, type ReactNode, useEffect } from "react";
 import {
   BrowserRouter,
@@ -21,6 +21,7 @@ import { OptionsPage } from "../features/groups/OptionsPage";
 import { SettlementPage } from "../features/groups/SettlementPage";
 import { SharePage } from "../features/groups/SharePage";
 import { DomainMigrationGate } from "../features/migration/DomainMigrationGate";
+import { entryPaths } from "../lib/format";
 import { createQueryClient } from "../lib/query";
 
 const queryClient = createQueryClient();
@@ -47,43 +48,27 @@ function Shell() {
       </button>
       <header className="site-header">
         <Link to="/" className="brand" aria-label="Appachas, inicio">
-          <span className="brand-mark">
-            <svg
-              viewBox="0 0 32 32"
-              width="26"
-              height="26"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="m8 23 8-14 8 14M12 17h8"
-                stroke="currentColor"
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </span>
-          appachas<span className="text-primary">.</span>
+          <img src="/favicon.svg" width="36" height="36" alt="" />
+          appachas
         </Link>
-        <span className="header-note">
-          <ShieldCheck size={16} aria-hidden="true" />
-          Menos cuentas. Más momentos.
-        </span>
       </header>
       <main id="main-content" className="app-main" tabIndex={-1}>
         <DomainMigrationGate>
           <Routes>
             <Route path="/" element={<CreateGroup />} />
             <Route path="/privacy" element={<PrivacyPage />} />
-            <Route
-              path="/g"
-              element={
-                <GroupBoundary>
-                  <GroupPage />
-                </GroupBoundary>
-              }
-            />
+            {["/g", ...Object.values(entryPaths)].map((path) => (
+              <Route
+                key={path}
+                path={path}
+                caseSensitive
+                element={
+                  <GroupBoundary>
+                    <GroupPage />
+                  </GroupBoundary>
+                }
+              />
+            ))}
             <Route
               path="/g/share"
               element={
@@ -129,10 +114,7 @@ function Shell() {
         </DomainMigrationGate>
       </main>
       <footer className="site-footer">
-        <p className="flex items-center gap-2">
-          <Heart size={14} aria-hidden="true" />
-          Para los planes que merecen compartirse.
-        </p>
+        <p>Appachas · Gastos compartidos</p>
         <div className="footer-links">
           <Link to="/privacy">
             <Cookie size={14} aria-hidden="true" />

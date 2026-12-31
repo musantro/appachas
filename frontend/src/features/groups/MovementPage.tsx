@@ -233,7 +233,6 @@ function MovementEditor({
     <div className="narrow-page">
       <PageHeading
         title={movement ? "Editar movimiento" : "Añadir movimiento"}
-        description="Apúntalo ahora. Las cuentas se actualizan para todos."
         back={groupPath(groupId)}
       />
       <form className="card stack" onSubmit={submit} noValidate>
@@ -298,7 +297,7 @@ function MovementEditor({
         </div>
         <Field
           id="movement-concept"
-          hint="Máximo 50 caracteres."
+          hint={[...concept].length > 40 ? "Máximo 50 caracteres." : undefined}
           error={fieldError("movement-concept")}
           label={type === "contribution" ? "Concepto (opcional)" : "Concepto"}
         >
