@@ -35,6 +35,12 @@ function secret(name, value, environment) {
   console.log(`Configured GitHub secret ${name}`);
 }
 
+function deploymentSecret(name, value) {
+  for (const environment of ['production', 'production-maintainers']) {
+    secret(name, value, environment);
+  }
+}
+
 const mode = process.argv[2];
 if (mode === 'environment') {
   const { migrationUrl, runtimeUrl } = productionConnections(
@@ -52,7 +58,7 @@ if (mode === 'environment') {
     await api(`/v10/projects/${project.projectId}/env?upsert=true`, 'POST', { key, value, type: 'encrypted', target: ['production'] });
     console.log(`Configured production variable ${key}`);
   }
-  secret('PRODUCTION_DATABASE_URL', migrationUrl);
+  deploymentSecret('PRODUCTION_DATABASE_URL', migrationUrl);
 } else if (mode === 'ci') {
   const token = await api('/v3/user/tokens', 'POST', {
     name: 'Appachas GitHub Actions',
@@ -60,9 +66,7 @@ if (mode === 'environment') {
     expiresAt: Date.now() + 365 * 24 * 60 * 60 * 1000,
   });
   if (typeof token.bearerToken !== 'string') throw new Error('Vercel did not return a deployment token');
-  for (const environment of ['production', 'production-maintainers']) {
-    secret('VERCEL_TOKEN', token.bearerToken, environment);
-  }
+  deploymentSecret('VERCEL_TOKEN', token.bearerToken);
   secret('VERCEL_ORG_ID', project.orgId);
   secret('VERCEL_PROJECT_ID', project.projectId);
 } else {
