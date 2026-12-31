@@ -46,6 +46,7 @@ class Container(containers.DeclarativeContainer):
         max_size=4,
         open=False,
         timeout=15,
+        check=ConnectionPool.check_connection,
         kwargs={"autocommit": True, "prepare_threshold": None, "connect_timeout": 10},
     )
     uow = providers.Factory(PostgresUnitOfWork)

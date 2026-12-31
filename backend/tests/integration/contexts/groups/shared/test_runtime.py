@@ -14,12 +14,26 @@ from appachas.contexts.groups.shared.infrastructure.persistence.repository impor
     PostgresUnitOfWork,
     production_ready,
 )
+from appachas.infrastructure.bootstrap.container import Container
 from tests.integration.contexts.groups.shared.test_postgres import database as database
 from tests.integration.contexts.groups.shared.test_postgres import (
     persisted_group as persisted_group,
 )
 
 pytestmark = pytest.mark.integration
+
+
+def test_pool_replaces_a_disconnected_idle_session_before_the_next_query(database):
+    _, admin = database
+    with Container().pool() as pool:
+        with pool.connection() as first:
+            pid = first.info.backend_pid
+        # Simulate the pooler dropping this test's idle connection during a TLS change.
+        stop = admin.execute("SELECT pg_terminate_backend(%s, 5000) AS stopped", (pid,))
+        assert stop.fetchone()["stopped"]
+        with pool.connection() as current:
+            assert current.execute("SELECT 1").fetchone() == (1,)
+            assert current.info.backend_pid != pid
 
 
 def test_two_instances_and_cold_start_share_a_rolling_quota(database):

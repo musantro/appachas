@@ -105,8 +105,8 @@ deploy the tested source to Vercel, and verify the published API and static app.
 An exact match between the pushed commit and one merged maintainer PR selects
 the `production-maintainers` environment, restricted to the `master` branch.
 Other merges and manual runs use `production` with independent review. Both
-environments need a project-scoped `VERCEL_TOKEN` stored as an environment
-secret. Rotate it in both environments before the one-year expiration.
+environments need `PRODUCTION_DATABASE_URL` and a project-scoped `VERCEL_TOKEN`
+as environment secrets. Rotate the token in both before the one-year expiration.
 Deployment always requires both `quality` and `acceptance`.
 
 `npm run build:production` builds from an explicit allowlist in an isolated
@@ -119,10 +119,9 @@ In CI, `npm run pull:production` downloads only project-level build settings,
 so the deployment credential can remain restricted to Appachas.
 
 Production requires Vercel variables `DATABASE_URL`,
-`COOKIE_SECURE=true`, `APP_ENV=production` and `CRON_SECRET`. The GitHub repository
-requires `PRODUCTION_DATABASE_URL`, `VERCEL_TOKEN`, `VERCEL_ORG_ID` and
-`VERCEL_PROJECT_ID` as encrypted Actions secrets. The Vercel token should be
-restricted to this project. Use a separate, restricted `appachas_runtime` login
+`COOKIE_SECURE=true`, `APP_ENV=production` and `CRON_SECRET`. Keep only
+`VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` at repository scope for deployments.
+Use a separate, restricted `appachas_runtime` login
 for Vercel and the owner only for GitHub migrations. Both require TLS.
 Follow the [operations guide](docs/production-security.md) before using
 `scripts/configure-production.mjs` with existing linked CLI sessions.

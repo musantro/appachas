@@ -3,7 +3,9 @@
 ## Conexiones y despliegue
 
 1. Ejecuta las migraciones con la conexión propietaria protegida en
-   `PRODUCTION_DATABASE_URL` de GitHub. La revisión 0007 crea
+   `PRODUCTION_DATABASE_URL` de los entornos `production` y
+   `production-maintainers` de GitHub. Guarda las credenciales de despliegue
+   solo en esos entornos. La revisión 0007 crea
    `appachas_runtime` sin acceso de inicio de sesión. El SQL de mantenimiento
    de esa revisión puede ejecutarse previamente y volver a aplicarse con
    Alembic. Deja que Alembic actualice su propia versión.
@@ -32,8 +34,11 @@
 
 - Exige al menos `sslmode=require` en los dos clientes. Verifica el estado
   real en [Supabase](https://supabase.com/docs/guides/platform/ssl-enforcement).
-  Activar la exigencia global cierra conexiones del pooler. Hazlo en una ventana
-  de bajo tráfico, verifica la reconexión de ambos clientes y repite las pruebas.
+  Mantén activada la exigencia de SSL en el servidor. Un cambio cierra las
+  conexiones del pooler. Verifica el cifrado en el cliente y en la misma sesión
+  de PostgreSQL con `SELECT ssl, version FROM pg_stat_ssl WHERE pid = pg_backend_pid()`.
+  La API comprueba la conexión al obtenerla del pool antes de empezar a trabajar.
+  No repite una operación que ya haya comenzado.
 - Vercel y los runners alojados de GitHub usan salidas dinámicas en este entorno.
   Una lista que incluya solo la IP observada en una ejecución puede causar una
   caída. Mantén documentada la excepción hasta disponer de salidas fijas para
