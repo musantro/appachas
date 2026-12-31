@@ -1,0 +1,35 @@
+name: Verify PR author and reviews
+
+on:
+  pull_request_target:
+    branches: [master]
+    types: [opened, reopened, synchronize, edited, ready_for_review, closed]
+  workflow_run:
+    workflows: ['PR review event']
+    types: [completed]
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+# Always read current GitHub state. A later event rechecks all open heads.
+concurrency:
+  group: appachas-review-policy
+  cancel-in-progress: false
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Never checkout a PR ref or execute artifacts from the triggering run.
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: refs/heads/master
+          persist-credentials: false
+          sparse-checkout: scripts/review-policy.mjs
+          sparse-checkout-cone-mode: false
+      - run: node scripts/review-policy.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}

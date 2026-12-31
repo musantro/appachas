@@ -27,8 +27,10 @@ async function api(path, method, body) {
   if (!response.ok) throw new Error(`Vercel ${method} failed (${response.status}, ${result.error?.code || 'unknown'})`);
   return result;
 }
-function secret(name, value) {
-  const result = spawnSync('gh', ['secret', 'set', name, '--repo', 'musantro/appachas'], { input: value, encoding: 'utf8' });
+function secret(name, value, environment) {
+  const args = ['secret', 'set', name, '--repo', 'musantro/appachas'];
+  if (environment) args.push('--env', environment);
+  const result = spawnSync('gh', args, { input: value, encoding: 'utf8' });
   if (result.status !== 0) throw new Error(`Could not set GitHub secret ${name}`);
   console.log(`Configured GitHub secret ${name}`);
 }
@@ -54,7 +56,9 @@ if (mode === 'environment') {
 } else if (mode === 'ci') {
   const token = await api('/v3/user/tokens', 'POST', { name: 'Appachas GitHub Actions', projectId: project.projectId });
   if (typeof token.bearerToken !== 'string') throw new Error('Vercel did not return a deployment token');
-  secret('VERCEL_TOKEN', token.bearerToken);
+  for (const environment of ['production', 'production-maintainers']) {
+    secret('VERCEL_TOKEN', token.bearerToken, environment);
+  }
   secret('VERCEL_ORG_ID', project.orgId);
   secret('VERCEL_PROJECT_ID', project.projectId);
 } else {
