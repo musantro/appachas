@@ -135,6 +135,27 @@ del dominio. Se comprobó que el acceso privado estaba ausente y se canceló
 sin enviar el mensaje. Se verificaron también `www`, `/g`, el origen anterior
 y los permisos tras cambiar el camino de la URL.
 
+### Safari y vistas previas de Apple
+
+Se probó el mismo flujo con [Safari 18.6 en un iPhone 16](https://github.com/musantro/appachas/actions/runs/52986386130/job/164057885502)
+y [Safari 26.5 en un iPhone 17](https://github.com/musantro/appachas/actions/runs/52984145661/job/164050341685)
+de Xcode Simulator. Cada prueba usó HTTPS local, un perfil nuevo, PostgreSQL
+y un grupo de tres personas. Se abrió la invitación desde otro origen.
+
+- La ayuda apareció antes de la lista. Tras liberar el nombre, la persona
+  pudo actualizar, elegirlo y confirmar.
+- La identidad se conservó tras reiniciar Safari y el simulador. También
+  funcionó la ruta anterior. Cambiar solo el camino de una invitación a
+  la ruta privada mantuvo el rol de integrante.
+- Un enlace privado incompleto no consultó la API. Tras la revocación del
+  acceso, la cookie anterior dejó de identificar a la persona. Solo el
+  enlace privado válido abrió el grupo como creador.
+
+[Link Presentation de Apple](https://developer.apple.com/documentation/linkpresentation/lpmetadataprovider)
+obtuvo el título genérico de Appachas, su dominio y la imagen en las
+tres rutas públicas de producción. No se usaron enlaces de grupos reales.
+La vista dentro de cada aplicación de mensajería requiere otra comprobación.
+
 ### Pruebas pendientes en dispositivos
 
 Queda por comprobar la persistencia temporal en iPhone físico. Repetir en

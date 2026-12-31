@@ -96,44 +96,6 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
 
-  # One-off device checks for the mobile recovery PR. No production environment.
-  safari:
-    if: github.event_name == 'pull_request' && github.head_ref == 'fix/app-18-mobile-recovery' && github.event.pull_request.head.repo.full_name == github.repository
-    permissions:
-      contents: read
-    timeout-minutes: 24
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15
-            ios: 18
-            phone: iPhone-16
-    runs-on: ${{ matrix.runner }}
-    env:
-      APP_ENV: test
-      DATABASE_URL: postgresql://appachas:appachas@127.0.0.1:54322/appachas
-      COOKIE_SECURE: 'true'
-      VITE_MIGRATION_SOURCE_ORIGIN: https://127.0.0.1:7443
-      VITE_MIGRATION_TARGET_ORIGIN: https://localhost:7443
-      IOS: ${{ matrix.ios }}
-      PHONE: ${{ matrix.phone }}
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '24'
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
-        with:
-          version: '0.12.5'
-          python-version: '3.13'
-      - run: npm ci && uv sync --project backend --frozen
-      - run: npm run build:test-domains
-      - name: Test Mobile Safari against disposable local HTTPS and PostgreSQL
-        run: bash e2e/ios-probe/run.sh
-
   production:
     needs: [quality, acceptance]
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
