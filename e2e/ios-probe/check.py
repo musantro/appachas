@@ -26,6 +26,7 @@ assert (db.hostname, db.port, db.path) == ("127.0.0.1", 54322, "/appachas")
 assert os.environ["APP_ENV"] == "test" and os.environ["COOKIE_SECURE"] == "true"
 done = threading.Event()
 ready = threading.Event()
+arrived = threading.Event()
 lock = threading.Lock()
 result = {}
 api_events = []
@@ -90,6 +91,18 @@ def release():
     assert r.is_success
 
 
+# Negotiate per worker so an idle Safari preconnect cannot block the next connection.
+class HTTPS(ThreadingHTTPServer):
+    def process_request_thread(self, request, address):
+        try:
+            request.settimeout(45)
+            stream = ssl_ctx.wrap_socket(request, server_side=True)
+        except (ssl.SSLError, OSError):
+            request.close()
+            return
+        super().process_request_thread(stream, address)
+
+
 class Local(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -125,6 +138,11 @@ class Local(BaseHTTPRequestHandler):
             return
         if path.startswith("/qa/go/"):
             assert host == EXTERNAL and "cookie" not in self.headers
+            with lock:
+                if path != "/qa/go/" + phase or arrived.is_set():
+                    return self.send(204)
+                arrived.set()
+            print("External navigation received", phase, flush=True)
             dest = "/grupo/entrar#" + obj["member_token"]
             if phase == "old":
                 dest = "/g#" + obj["member_token"]
@@ -168,7 +186,11 @@ class Local(BaseHTTPRequestHandler):
                 )
                 assert "domain=" not in cookie.lower()
             if path in ("/api/group/session", "/api/group/claims"):
-                api_events.append((path.split("/")[-1], r.status_code, "cookie" in h))
+                active_cookie = any(
+                    k.strip().partition("=")[0] == "appachas_" + obj["group"]["id"]
+                    for k in h.get("cookie", "").split(";")
+                )
+                api_events.append((path.split("/")[-1], r.status_code, active_cookie))
             return self.send(
                 r.status_code,
                 r.content,
@@ -263,11 +285,17 @@ def open_safari(url):
 
 def warmup():
     ready.clear()
-    for attempt in range(3):
+    for attempt in range(4):
         print("Waiting for Safari", attempt + 1, flush=True)
+        if attempt in (0, 2):
+            try:
+                sim("launch", device, "com.apple.mobilesafari")
+            except subprocess.CalledProcessError:
+                print("Safari still starting", flush=True)
+            time.sleep(6)
         open_safari(EXTERNAL + "/qa/ready")
         if ready.wait(timeout=45):
-            print("Safari served the local readiness page", flush=True)
+            print("Safari reached the local check page", flush=True)
             return
     raise TimeoutError("Safari did not open the local readiness page")
 
@@ -279,8 +307,13 @@ def open_step(name):
     result.clear()
     api_events.clear()
     print("Starting", name, flush=True)
-    open_safari(EXTERNAL + "/qa/go/" + name)
-    assert done.wait(timeout=90) and not failed and result
+    arrived.clear()
+    for _ in range(3):
+        open_safari(EXTERNAL + "/qa/go/" + name)
+        if arrived.wait(timeout=28):
+            break
+    assert arrived.is_set(), "Safari did not request the external fixture"
+    assert done.wait(timeout=95) and not failed and result
     safe = {
         k: result.get(k)
         for k in ("safari", "share", "secure", "width", "height", "version", "result")
@@ -296,6 +329,7 @@ def open_step(name):
 
 
 def suite():
+    warmup()
     open_step("recover")
     assert ("session", 403, False) in api_events and (
         "claims",
@@ -304,6 +338,7 @@ def suite():
     ) in api_events
     time.sleep(5)
     sim("terminate", device, "com.apple.mobilesafari")
+    warmup()
     open_step("reopen")
     open_step("old")
     open_step("role")
@@ -329,10 +364,9 @@ if __name__ == "__main__":
     assert re.fullmatch(r"[a-fA-F0-9-]{36}", device)
     with TestClient(app, raise_server_exceptions=False) as api:
         obj, creator = bootstrap()
-        with ThreadingHTTPServer(("127.0.0.1", 7443), Local) as server:
+        with HTTPS(("127.0.0.1", 7443), Local) as server:
             ssl_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             ssl_ctx.load_cert_chain(".local/site.pem", ".local/site.key")
-            server.socket = ssl_ctx.wrap_socket(server.socket, server_side=True)
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
                 suite()
