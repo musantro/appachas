@@ -1,9 +1,6 @@
 name: Verify PR author and reviews
 
 on:
-  pull_request_target:
-    branches: [master]
-    types: [opened, reopened, synchronize, edited, ready_for_review, closed]
   workflow_run:
     workflows: ['PR review event']
     types: [completed]

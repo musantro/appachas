@@ -1,8 +1,11 @@
 name: PR review event
 
-# A review from a fork only has a read-only token. Signal the default branch
-# without checking out code, supplying artifacts, or passing user input.
+# Signal the default branch without checking out code, supplying artifacts,
+# or passing user input. This job needs no write access, even for forks.
 on:
+  pull_request:
+    branches: [master]
+    types: [opened, reopened, synchronize, edited, ready_for_review, closed]
   pull_request_review:
     types: [submitted, dismissed]
 
@@ -12,4 +15,4 @@ jobs:
   signal:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "Review state changed"
+      - run: echo "Pull request or review state changed"
